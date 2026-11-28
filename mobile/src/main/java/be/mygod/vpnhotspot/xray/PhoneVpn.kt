@@ -71,7 +71,20 @@ object PhoneVpn {
      * Fetches [path] from [host] through the local SOCKS [port], naming the host (so the server resolves it, like a browser would).
      * Returns "" when at least [minBytes] arrived, else the reason, and puts the byte count and time in [info].
      */
-    fun socksFetch(port: Int, host: String, path: String, minBytes: Int, info: StringBuilder): String {
+    /** Speed of this phone's own connection (not through the server) in kbps, or -1 when it could not be measured. */
+    fun directKbps(secs: Int = 8): Long = try {
+        val t0 = System.currentTimeMillis()
+        val c = java.net.URL("http://speed.cloudflare.com/__down?bytes=500000").openConnection() as java.net.HttpURLConnection
+        c.connectTimeout = 6000; c.readTimeout = 6000
+        var total = 0L
+        c.inputStream.use { i ->
+            val b = ByteArray(16 * 1024)
+            while (System.currentTimeMillis() - t0 < secs * 1000L) { val k = i.read(b); if (k < 0) break; total += k }
+        }
+        total * 8 / (System.currentTimeMillis() - t0).coerceAtLeast(1)
+    } catch (_: Throwable) { -1 }
+
+    fun socksFetch(port: Int, host: String, path: String, minBytes: Int, info: StringBuilder, deadlineMs: Long = 20000): String {
         val t0 = System.currentTimeMillis()
         try {
             java.net.Socket().use { s ->
@@ -90,13 +103,14 @@ object PhoneVpn {
                 o.write("GET $path HTTP/1.0\r\nHost: $host\r\n\r\n".toByteArray()); o.flush()
                 val buf = ByteArray(32 * 1024)
                 var total = 0
-                val deadline = t0 + 20000
+                val deadline = t0 + deadlineMs
                 while (total < minBytes && System.currentTimeMillis() < deadline) {
                     val k = i.read(buf)
                     if (k < 0) break
                     total += k
                 }
-                info.append("$total bytes in ${(System.currentTimeMillis() - t0) / 100 / 10.0} s")
+                val ms = (System.currentTimeMillis() - t0).coerceAtLeast(1)
+                info.append("$total bytes in ${ms / 100 / 10.0} s = ${total * 8 / ms} kbps")
                 return if (total >= minBytes) "" else "only $total of $minBytes bytes arrived"
             }
         } catch (e: java.net.SocketTimeoutException) {

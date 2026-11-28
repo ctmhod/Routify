@@ -1,6 +1,8 @@
 package be.mygod.vpnhotspot.ui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.Modifier
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import android.content.ClipData
@@ -20,6 +22,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import be.mygod.vpnhotspot.R
 import be.mygod.vpnhotspot.xray.XrayController
+import be.mygod.vpnhotspot.xray.XrayServer
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableStateListOf
+import kotlinx.coroutines.launch
 
 /** Routify: VPN options shown on the Settings page. Both apply the next time you press Connect. */
 @Composable
@@ -165,5 +171,78 @@ fun VpnHealthRow() {
         summary = "Checks the server every 15 seconds and reconnects if it stalls. Keeps Wi-Fi awake while connected and pauses checks when there is no network.",
         checked = on,
         onCheckedChange = { XrayController.keepHealthy = it; on = it },
+    )
+}
+
+@Composable
+fun VpnBootRow() {
+    var on by remember { mutableStateOf(XrayController.reconnectAfterRestart) }
+    PreferenceSwitchRow(
+        icon = R.drawable.ic_route,
+        title = "Reconnect after restart",
+        summary = "If the VPN was on when the device restarted or Routify was updated, it connects again by itself. If Android needs your OK for this device's VPN, open Routify once and tap Connect.",
+        checked = on,
+        onCheckedChange = { XrayController.reconnectAfterRestart = it; on = it },
+    )
+}
+
+@Composable
+fun VpnTestRow() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var open by remember { mutableStateOf(false) }
+    var running by remember { mutableStateOf(false) }
+    var results by remember { mutableStateOf<List<XrayController.TestResult>>(emptyList()) }
+    val lines = remember { mutableStateListOf<String>() }
+    PreferenceRow(
+        icon = R.drawable.ic_route,
+        title = "Connection test",
+        summary = "Checks the selected server step by step and tries other multiplexing, ALPN and fingerprint settings to find one that works. Nothing changes unless you tap Use this setting.",
+        onClick = { open = true },
+    )
+    if (open) AlertDialog(
+        onDismissRequest = { if (!running) open = false },
+        title = { Text("Connection test") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                val server = XrayController.savedServers().getOrNull(XrayController.selected)
+                if (lines.isEmpty()) Text(if (server == null) "Add a server in the VPN tab first." else "Tap Run. It takes up to two minutes. Keep Routify open.")
+                lines.forEach { Text(it, style = androidx.compose.material3.MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = {
+            Column {
+                val server = XrayController.savedServers().getOrNull(XrayController.selected)
+                val best = if (results.isNotEmpty() && !results.first().ok) results.firstOrNull { it.ok } else null
+                if (best != null) TextButton(onClick = {
+                    val links = XrayController.savedLinks().toMutableList()
+                    val i = XrayController.selected
+                    if (i in links.indices) {
+                        val keep = XrayServer.parse(links[i])
+                        links[i] = best.server.copy(name = keep?.name ?: best.server.name).toLink()
+                        XrayController.saveLinks(links)
+                        lines.add("Saved: ${best.label}. Disconnect and Connect again to use it.")
+                        results = emptyList()
+                    }
+                }) { Text("Use this setting") }
+                TextButton(enabled = !running && server != null, onClick = {
+                    running = true; lines.clear(); results = emptyList()
+                    scope.launch {
+                        try { results = XrayController.connectionTest(server!!) { l -> lines.add(l) } }
+                        catch (e: Throwable) { lines.add("Test stopped: ${e.javaClass.simpleName}") }
+                        running = false
+                    }
+                }) { Text(if (running) "Running..." else "Run") }
+            }
+        },
+        dismissButton = {
+            Row {
+                TextButton(enabled = lines.isNotEmpty(), onClick = {
+                    (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
+                        .setPrimaryClip(ClipData.newPlainText("Routify test", lines.joinToString("\n")))
+                }) { Text("Copy") }
+                TextButton(enabled = !running, onClick = { open = false }) { Text("Close") }
+            }
+        },
     )
 }

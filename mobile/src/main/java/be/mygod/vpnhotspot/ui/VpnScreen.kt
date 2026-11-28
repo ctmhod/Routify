@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -35,19 +36,33 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
     var pendingPort by remember { mutableIntStateOf(XrayController.SOCKS_PORT) }
     var allow by remember { mutableStateOf(false) }
     var afterConsent by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
+    var awaitingServer by rememberSaveable { mutableIntStateOf(-1) }   // survives the screen being recreated while Android's prompt is up
+    var connecting by remember { mutableStateOf(false) }
+    var resume by remember { mutableStateOf<Pair<Int, Boolean>?>(null) }
     val vpnConsent = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val next = afterConsent; afterConsent = null
-        next?.invoke(r.resultCode == Activity.RESULT_OK)
+        val waiting = awaitingServer; awaitingServer = -1
+        if (next != null) next.invoke(r.resultCode == Activity.RESULT_OK)
+        else if (waiting >= 0) {
+            XrayController.appendLog("VPN permission: answer arrived after the screen was rebuilt, continuing")
+            resume = Pair(waiting, r.resultCode == Activity.RESULT_OK)
+        }
     }
     var logText by remember { mutableStateOf(XrayController.crashLog() + XrayController.readLog()) }
-    LaunchedEffect(Unit) { XrayController.installCrashLog(); XrayController.refresh(); XrayController.detectRoot() }
+    LaunchedEffect(Unit) { XrayController.installCrashLog(); kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { XrayController.refresh() }; XrayController.detectRoot() }
     val root by XrayController.rootAvailable.collectAsState()
     var mode by remember { mutableStateOf(XrayController.mode) }
     val proxyMode = mode == "proxy" || (mode == "auto" && root != true)
     var addresses by remember { mutableStateOf(XrayController.hotspotAddresses()) }
     val servers = links.map { XrayServer.parse(it) }
-    suspend fun runConnect(it: XrayServer, vpnOk: Boolean) {
+    suspend fun runConnect(orig: XrayServer, vpnOk: Boolean) {
         try {
+            val it = XrayController.autoFix(orig)
+            if (it != orig) {
+                val old = orig.toLink()
+                links = links.map { l -> if (l == old) it.toLink() else l }
+                XrayController.saveLinks(links)
+            }
                                     PhoneVpn.setStatus("")
             if (proxyMode) XrayController.startProxy(it) else XrayController.start(it, (hotspotIfaces + XrayController.detectSharingIfaces()).distinct())
             if (XrayController.running.value) XrayController.wantConnected = true
@@ -73,6 +88,12 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
         } catch (e: Throwable) {
             XrayController.appendLog("UI: " + e.stackTraceToString())
         }
+    }
+    LaunchedEffect(resume) {
+        val r = resume ?: return@LaunchedEffect
+        resume = null
+        connecting = true
+        try { XrayController.parsedServer(r.first)?.let { runConnect(it, r.second) } } finally { connecting = false }
     }
     var editing by remember { mutableStateOf<Int?>(null) }
     var adding by remember { mutableStateOf(false) }
@@ -131,17 +152,34 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
                         else "Transparent mode (root): hotspot TCP, DNS and UDP go through the server with no settings on the other device. UDP needs kernel TPROXY support.",
                             style = MaterialTheme.typography.bodySmall)
                     }
-                    Button(enabled = running || servers.getOrNull(selected) != null, onClick = {
+                    Button(enabled = !connecting && (running || servers.getOrNull(selected) != null), onClick = {
                         scope.launch {
                             try {
                                 if (running) { XrayController.wantConnected = false; XrayController.stop() }
                                 else servers.getOrNull(selected)?.let { server ->
                                     // The Android VPN permission comes first, before anything is applied or connected.
-                                    val ask = if (XrayController.phoneVpn) PhoneVpn.consentIntent(context) else null
+                                    val ask = try { if (XrayController.phoneVpn) PhoneVpn.consentIntent(context) else null } catch (e: Throwable) {
+                                        XrayController.appendLog("VPN permission check failed: ${e.javaClass.simpleName}"); null }
                                     if (ask != null) {
-                                        afterConsent = { granted -> scope.launch { runConnect(server, granted); addresses = XrayController.hotspotAddresses(); logText = XrayController.crashLog() + XrayController.readLog() } }
-                                        vpnConsent.launch(ask)
-                                    } else runConnect(server, true)
+                                        val mine: (Boolean) -> Unit = { granted -> scope.launch { connecting = true; try { runConnect(server, granted); addresses = XrayController.hotspotAddresses(); logText = XrayController.crashLog() + XrayController.readLog() } finally { connecting = false } } }
+                                        afterConsent = mine
+                                        awaitingServer = selected
+                                        connecting = true
+                                        try { vpnConsent.launch(ask) } catch (e: Throwable) {
+                                            XrayController.appendLog("VPN permission prompt could not open: ${e.javaClass.simpleName}")
+                                            afterConsent = null; awaitingServer = -1
+                                            PhoneVpn.setStatus("Android could not show the VPN permission prompt. Sharing works; this device is not on the VPN.")
+                                            try { runConnect(server, false) } finally { connecting = false }
+                                        }
+                                        // If no answer comes (prompt never shown or lost), carry on without the phone VPN instead of hanging.
+                                        kotlinx.coroutines.delay(60_000)
+                                        if (afterConsent === mine) {
+                                            afterConsent = null; awaitingServer = -1
+                                            XrayController.appendLog("VPN permission: no answer in 60 s, connecting without the phone VPN")
+                                            PhoneVpn.setStatus("Android did not answer the VPN permission prompt. Sharing works; tap Connect again to retry the VPN for this device.")
+                                            mine(false)
+                                        }
+                                    } else { connecting = true; try { runConnect(server, true) } finally { connecting = false } }
                                 }
                                 addresses = XrayController.hotspotAddresses()
                             } catch (e: kotlinx.coroutines.CancellationException) {

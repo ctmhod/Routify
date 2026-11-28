@@ -50,6 +50,7 @@ object XrayController {
         val arr = JSONArray(prefs.getString("links", "[]"))
         return (0 until arr.length()).mapNotNull { XrayServer.parse(arr.getString(it)) }
     }
+    fun parsedServer(i: Int): XrayServer? = savedLinks().getOrNull(i)?.let { XrayServer.parse(it) }
     fun savedLinks(): List<String> {
         val arr = JSONArray(prefs.getString("links", "[]"))
         return (0 until arr.length()).map { arr.getString(it) }
@@ -163,9 +164,10 @@ object XrayController {
     class TestResult(val label: String, val server: XrayServer, val ok: Boolean, val note: String)
     private const val TEST_PORT = 1090
     @Volatile private var lastInfo = ""
+    @Volatile private var lastKbps = -1L
 
     /** One trial: starts a temporary engine (as Routify, loopback only) with [v], sends a real web request through it, stops it. */
-    private fun trial(v: XrayServer, lib: String): Pair<String, String> {
+    private fun trial(v: XrayServer, lib: String, quick: Boolean = false): Pair<String, String> {
         val resolved = pinIfNeeded(resolve(v))
         val cfg = JSONObject()
             .put("log", JSONObject().put("loglevel", "warning"))
@@ -187,10 +189,12 @@ object XrayController {
             }
             if (bad.isNotEmpty()) return bad to logExcerpt("test.log")
             val inf1 = StringBuilder(); val inf2 = StringBuilder()
-            val dom = PhoneVpn.socksFetch(TEST_PORT, "connectivitycheck.gstatic.com", "/generate_204", 1, inf1)
-            val big = PhoneVpn.socksFetch(TEST_PORT, "speed.cloudflare.com", "/__down?bytes=300000", 250000, inf2)
-            lastInfo = "by address OK; by name ${if (dom.isEmpty()) "OK" else "FAILED ($dom)"}; 300 KB download ${if (big.isEmpty()) "OK" else "FAILED ($big)"} ($inf2)"
-            return (if (dom.isNotEmpty()) "web request by name failed: $dom" else if (big.isNotEmpty()) "the 300 KB download failed: $big" else "") to logExcerpt("test.log")
+            val dom = PhoneVpn.socksFetch(TEST_PORT, "connectivitycheck.gstatic.com", "/generate_204", 1, inf1, 30000)
+            if (quick) { lastInfo = "by name ${if (dom.isEmpty()) "OK" else "FAILED ($dom)"}"; return (if (dom.isNotEmpty()) "web request by name failed: $dom" else "") to logExcerpt("test.log") }
+            val big = PhoneVpn.socksFetch(TEST_PORT, "speed.cloudflare.com", "/__down?bytes=100000", 30000, inf2, 45000)
+            lastInfo = "by name ${if (dom.isEmpty()) "OK" else "FAILED ($dom)"}; download of 30 KB ${if (big.isEmpty()) "OK" else "FAILED ($big)"} ($inf2)"
+            lastKbps = Regex("= (\\d+) kbps").find(inf2)?.groupValues?.get(1)?.toLongOrNull() ?: -1
+            return (if (dom.isNotEmpty()) "web request by name failed: $dom" else if (big.isNotEmpty()) "the download stalled: $big" else "") to logExcerpt("test.log")
         } finally {
             try { proc.destroyForcibly() } catch (_: Throwable) { }
             File(dir, "test.json").delete()
@@ -216,6 +220,8 @@ object XrayController {
         } catch (e: Throwable) { say("TCP connection to the server port: FAILED (${e.javaClass.simpleName}). Check the address, the port and the network.") }
         val ws = probeWsFor(r0)
         if (ws.isNotEmpty()) say(ws)
+        val direct = PhoneVpn.directKbps()
+        say(if (direct >= 0) "This phone's own line (not through the server): $direct kbps. (If the phone VPN is on, this goes through it.)" else "This phone's own line speed could not be measured.")
         val variants = mutableListOf<Pair<String, XrayServer>>()
         variants += "as saved" to base
         if (base.mux) variants += "multiplexing off" to base.copy(mux = false)
@@ -225,21 +231,54 @@ object XrayController {
             if (base.mux) variants += "multiplexing off + fingerprint chrome" to base.copy(mux = false, fingerprint = "chrome")
             if (base.mux) variants += "multiplexing off + ALPN http/1.1" to base.copy(mux = false, alpn = "http/1.1")
             variants += "ALPN http/1.1 + fingerprint chrome" to base.copy(alpn = "http/1.1", fingerprint = "chrome")
+            for (fp in listOf("firefox", "safari", "ios", "android", "randomized")) if (base.fingerprint != fp) variants += "fingerprint $fp" to base.copy(fingerprint = fp)
+            val srvName = base.hostName.ifEmpty { base.host }
+            if (base.sni.isNotEmpty() && base.wsHost.isNotEmpty() && !base.sni.equals(base.wsHost, true)) variants += "Host header = SNI (${base.sni})" to base.copy(wsHost = base.sni)
+            if (base.sni.isNotEmpty() && !base.sni.equals(srvName, true)) variants += "SNI = server name, Host header as saved" to base.copy(sni = srvName)
         }
         for ((label, v) in variants) {
             say("Trying: $label ...")
             lastInfo = ""
             val (bad, excerpt) = try { trial(v, lib) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { "error ${e.javaClass.simpleName}" to "" }
             out += TestResult(label, v, bad.isEmpty(), bad)
-            say(if (bad.isEmpty()) "  WORKS: $lastInfo" else "  FAILS: $bad. $lastInfo $excerpt")
+            say(if (bad.isEmpty()) "  WORKS: $lastInfo" + (if (lastKbps in 0..60) ". Data flows, but slowly (${lastKbps} kbps): a throttled line or a slow server, not a wrong setting." else "") else "  FAILS: $bad. $lastInfo $excerpt")
         }
         val pass = out.filter { it.ok }
         say(when {
-            pass.isEmpty() -> "Result: no setting works. The server itself or the network is blocking it (a new server, a wrong ID, a blocked or non-zero-rated address or a data package problem)."
+            pass.isEmpty() -> "Result: no setting got 30 KB through. Compare with this phone's own line speed above: if the phone's own line is also very slow, the line is throttled and this test cannot judge the settings. Otherwise the server or the network is blocking it (wrong ID, blocked address, or data package)."
             out.first().ok -> "Result: the saved settings work in this test. The problem is elsewhere (see the other log lines)."
             else -> "Result: the saved settings fail, but \"${pass.first().label}\" works. Tap Use this setting."
         })
         out
+    }
+
+    /**
+     * Before connecting: sends a real request through the saved settings. If that gets no data back, tries multiplexing off, ALPN and
+     * fingerprint changes and returns the first variant that works (the caller saves it). Returns [server] unchanged when it already works
+     * or when nothing works.
+     */
+    suspend fun autoFix(server: XrayServer): XrayServer = withContext(Dispatchers.IO) {
+        try {
+            val lib = prepareBinary() ?: return@withContext server
+            val list = mutableListOf<Pair<String, XrayServer>>("as saved" to server)
+            if (server.mux) list += "multiplexing off" to server.copy(mux = false)
+            if (server.network == "ws" && server.security == "tls") {
+                if (server.alpn != "http/1.1") list += "ALPN http/1.1" to server.copy(alpn = "http/1.1", mux = false)
+                if (server.fingerprint != "chrome") list += "fingerprint chrome" to server.copy(fingerprint = "chrome", mux = false)
+            }
+            for ((label, v) in list) {
+                lastInfo = ""
+                val (bad, _) = try { trial(v, lib, quick = true) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { "error ${e.javaClass.simpleName}" to "" }
+                if (bad.isEmpty()) {
+                    if (label != "as saved") appendLog("Auto-check: the saved settings got no data back, but \"$label\" works. Using and saving it.")
+                    else appendLog("Auto-check: the saved settings work.")
+                    return@withContext v
+                }
+                appendLog("Auto-check: $label failed: ${be.mygod.vpnhotspot.util.AppLog.redact(bad)}")
+            }
+            appendLog("Auto-check: no setting got data back. Connecting with the saved settings anyway.")
+            server
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { server }
     }
 
     /** Last error lines of an Xray log, with ids and links hidden, for the error log. */
@@ -381,8 +420,8 @@ object XrayController {
             val ctx = javax.net.ssl.SSLContext.getInstance("TLS").apply { init(null, arrayOf(trustAll), null) }
             val name = s.sni.ifEmpty { s.wsHost.ifEmpty { s.host } }
             val raw = java.net.Socket()
-            raw.connect(java.net.InetSocketAddress(s.host, s.port), 8000)
-            raw.soTimeout = 8000
+            raw.connect(java.net.InetSocketAddress(s.host, s.port), 20000)
+            raw.soTimeout = 20000
             val ssl = ctx.socketFactory.createSocket(raw, name, s.port, true) as javax.net.ssl.SSLSocket
             ssl.sslParameters = ssl.sslParameters.apply {
                 if (!Regex("^[0-9.]+$").matches(name) && ':' !in name) serverNames = listOf(javax.net.ssl.SNIHostName(name))
@@ -409,10 +448,17 @@ object XrayController {
             }
             val hex = java.security.MessageDigest.getInstance("SHA-256").digest(leaf).joinToString("") { "%02x".format(it) }
             appendLog("Untrusted certificates allowed: pinned the server certificate (${hex.take(12)}...)")
+            prefs.edit().putString("pin:${s.host}:${s.port}:$tlsName", hex).apply()
             s.copy(pin = hex)
         } catch (e: Throwable) {
-            appendLog("Could not read the server certificate to pin it: ${e.javaClass.simpleName}")
-            s
+            val cached = prefs.getString("pin:${s.host}:${s.port}:$tlsName", null)
+            if (cached != null) {
+                appendLog("Could not read the server certificate now (${e.javaClass.simpleName}, slow line?). Using the certificate pinned earlier for this server.")
+                s.copy(pin = cached)
+            } else {
+                appendLog("Could not read the server certificate to pin it: ${e.javaClass.simpleName}")
+                s
+            }
         }
     }
 

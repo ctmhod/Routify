@@ -654,7 +654,15 @@ class RepeaterService : Service(), CoroutineScope {
 
     @SuppressLint("MissingPermission")  // a missing permission merely yields ERROR, surfaced below
     private suspend fun createFrameworkGroup(channel: WifiP2pManager.Channel, config: WifiP2pConfig?) {
-        val reason = if (config == null) p2pManager.createGroup(channel) else p2pManager.createGroup(channel, config)
+        be.mygod.vpnhotspot.util.AppLog.add("repeater", "Asking Android to create the Wi-Fi Direct group")
+        // Some ROMs never call back; without a limit the Repeater stays on "Starting the group..." forever.
+        val answer = kotlinx.coroutines.withTimeoutOrNull(30_000L) {
+            Result.success(if (config == null) p2pManager.createGroup(channel) else p2pManager.createGroup(channel, config))
+        }
+        val reason = if (answer == null) {
+            be.mygod.vpnhotspot.util.AppLog.add("repeater", "Android did not answer the group request in 30 s")
+            WifiP2pManager.ERROR
+        } else answer.getOrNull()
         if (reason != null) throw StartFailure(formatReason(R.string.repeater_create_group_failure, reason),
                 reason = reason, showWifiEnable = reason == WifiP2pManager.BUSY)
     }

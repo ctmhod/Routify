@@ -50,6 +50,7 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
         try {
                                     PhoneVpn.setStatus("")
             if (proxyMode) XrayController.startProxy(it) else XrayController.start(it, (hotspotIfaces + XrayController.detectSharingIfaces()).distinct())
+            if (XrayController.running.value) XrayController.wantConnected = true
                                     if (XrayController.phoneVpn && !vpnOk) PhoneVpn.setStatus("This device is not on the VPN (permission not given). Sharing still works.")
                                     else if (XrayController.phoneVpn && XrayController.running.value) {
                                         val port = XrayController.startPhoneEngine(it)
@@ -133,7 +134,7 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
                     Button(enabled = running || servers.getOrNull(selected) != null, onClick = {
                         scope.launch {
                             try {
-                                if (running) XrayController.stop()
+                                if (running) { XrayController.wantConnected = false; XrayController.stop() }
                                 else servers.getOrNull(selected)?.let { server ->
                                     // The Android VPN permission comes first, before anything is applied or connected.
                                     val ask = if (XrayController.phoneVpn) PhoneVpn.consentIntent(context) else null

@@ -67,6 +67,46 @@ object PhoneVpn {
         }
     }
 
+    /**
+     * Fetches [path] from [host] through the local SOCKS [port], naming the host (so the server resolves it, like a browser would).
+     * Returns "" when at least [minBytes] arrived, else the reason, and puts the byte count and time in [info].
+     */
+    fun socksFetch(port: Int, host: String, path: String, minBytes: Int, info: StringBuilder): String {
+        val t0 = System.currentTimeMillis()
+        try {
+            java.net.Socket().use { s ->
+                s.connect(java.net.InetSocketAddress("127.0.0.1", port), 3000)
+                s.soTimeout = 15000
+                val o = s.getOutputStream(); val i = s.getInputStream()
+                o.write(byteArrayOf(5, 1, 0)); o.flush()
+                val r = ByteArray(2)
+                if (i.read(r) != 2 || r[1].toInt() != 0) return "the local proxy did not answer"
+                val h = host.toByteArray()
+                o.write(byteArrayOf(5, 1, 0, 3, h.size.toByte()) + h + byteArrayOf(0, 80)); o.flush()
+                val rep = ByteArray(10)
+                var n = 0
+                while (n < 10) { val k = i.read(rep, n, 10 - n); if (k < 0) return "the server closed the connection"; n += k }
+                if (rep[1].toInt() != 0) return "the server could not connect to $host (code ${rep[1]})"
+                o.write("GET $path HTTP/1.0\r\nHost: $host\r\n\r\n".toByteArray()); o.flush()
+                val buf = ByteArray(32 * 1024)
+                var total = 0
+                val deadline = t0 + 20000
+                while (total < minBytes && System.currentTimeMillis() < deadline) {
+                    val k = i.read(buf)
+                    if (k < 0) break
+                    total += k
+                }
+                info.append("$total bytes in ${(System.currentTimeMillis() - t0) / 100 / 10.0} s")
+                return if (total >= minBytes) "" else "only $total of $minBytes bytes arrived"
+            }
+        } catch (e: java.net.SocketTimeoutException) {
+            info.append("timed out")
+            return "the data stopped coming (timed out after ${(System.currentTimeMillis() - t0) / 1000} s)"
+        } catch (e: Throwable) {
+            return "failed (${e.javaClass.simpleName})"
+        }
+    }
+
     /** True when Android still needs to show its one-time "connection request" box. */
     fun consentIntent(context: Context): Intent? = VpnService.prepare(context)
 
@@ -177,6 +217,20 @@ class PhoneVpnService : VpnService() {
         check(TProxyService.TProxyStartService(cfg.absolutePath, fd.fd)) { "tunnel did not start" }
         PhoneVpn.setStatus("This device is on the VPN too")
         XrayController.appendLog("Phone VPN on (SOCKS port $port)")
+        // Say in the log whether this device's apps really send and receive through the tunnel (no addresses or ids are written).
+        Thread {
+            var last = 0L
+            for (delaySec in intArrayOf(8, 12, 25, 45)) {
+                try { Thread.sleep(delaySec * 1000L) } catch (_: Throwable) { return@Thread }
+                if (tun == null) return@Thread
+                try {
+                    val st = TProxyService.TProxyGetStats()
+                    XrayController.appendLog("Tunnel check: apps sent ${st[1] / 1024} KB (${st[0]} packets), received ${st[3] / 1024} KB (${st[2]} packets). " +
+                        (if (st[0] > 0 && st[2] == 0L) "Apps send but nothing comes back: the server is not answering through the tunnel. " else "") +
+                        "Engine: ${XrayController.logExcerpt("phone.log").ifEmpty { "no errors" }}")
+                } catch (e: Throwable) { XrayController.appendLog("Tunnel check unavailable (${e.javaClass.simpleName})"); return@Thread }
+            }
+        }.apply { isDaemon = true; name = "routify-tun-check" }.start()
         try { XrayService.start() } catch (e: Throwable) { XrayController.appendLog("Background notification: ${e.javaClass.simpleName}") }
     }
 

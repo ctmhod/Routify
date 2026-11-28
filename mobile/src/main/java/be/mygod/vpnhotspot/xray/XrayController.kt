@@ -81,6 +81,18 @@ object XrayController {
         get() = prefs.getBoolean("keep_healthy", true)
         set(v) = prefs.edit().putBoolean("keep_healthy", v).apply()
 
+    /** On (default): if the VPN was on when the device restarted or Routify was updated, it connects again by itself. */
+    var reconnectAfterRestart: Boolean
+        get() = prefs.getBoolean("reconnect_boot", true)
+        set(v) = prefs.edit().putBoolean("reconnect_boot", v).apply()
+
+    /** True after Connect worked, false after the user taps Disconnect. Decides whether to reconnect after a restart. */
+    var wantConnected: Boolean
+        get() = prefs.getBoolean("want_connected", false)
+        set(v) = prefs.edit().putBoolean("want_connected", v).apply()
+
+    fun networkIsUp() = networkUp()
+
     @Volatile private var lastServer: XrayServer? = null
     private var wifiLock: android.net.wifi.WifiManager.WifiLock? = null
     private var cpuLock: android.os.PowerManager.WakeLock? = null
@@ -116,8 +128,8 @@ object XrayController {
      * Sends one plain WebSocket upgrade request (no id, no secrets) to the server and reports the HTTP status line, because Xray
      * only logs a wrong path or host at info level. Empty when the link is not WebSocket.
      */
-    fun probeWs(): String {
-        val s = lastResolved ?: return ""
+    fun probeWs(): String = lastResolved?.let { probeWsFor(it) } ?: ""
+    fun probeWsFor(s: XrayServer): String {
         if (s.network != "ws") return ""
         val path = s.path.ifEmpty { "/" }
         return try {
@@ -147,6 +159,88 @@ object XrayController {
     }
 
     private var phoneProc: java.lang.Process? = null
+
+    class TestResult(val label: String, val server: XrayServer, val ok: Boolean, val note: String)
+    private const val TEST_PORT = 1090
+    @Volatile private var lastInfo = ""
+
+    /** One trial: starts a temporary engine (as Routify, loopback only) with [v], sends a real web request through it, stops it. */
+    private fun trial(v: XrayServer, lib: String): Pair<String, String> {
+        val resolved = pinIfNeeded(resolve(v))
+        val cfg = JSONObject()
+            .put("log", JSONObject().put("loglevel", "warning"))
+            .put("inbounds", JSONArray().put(JSONObject().put("tag", "t-in").put("port", TEST_PORT).put("listen", "127.0.0.1")
+                .put("protocol", "socks").put("settings", JSONObject().put("udp", false).put("auth", "noauth"))))
+            .put("outbounds", JSONArray().put(resolved.outbound(mark = false))).toString()
+        File(dir, "test.json").writeText(cfg)
+        File(dir, "test.log").delete()
+        val pb = ProcessBuilder("/system/bin/sh", "-c", "exec ${quote(lib)} run -c ${quote(File(dir, "test.json").absolutePath)}")
+            .directory(dir).redirectErrorStream(true).redirectOutput(File(dir, "test.log"))
+        pb.environment()["XRAY_LOCATION_ASSET"] = dir.absolutePath
+        val proc = pb.start()
+        try {
+            Thread.sleep(1500)
+            val bad = if (!proc.isAlive) "the engine did not start" else {
+                var b = PhoneVpn.serverCheck(TEST_PORT)
+                if (b.startsWith("test connection failed")) { Thread.sleep(1500); b = PhoneVpn.serverCheck(TEST_PORT) }
+                b
+            }
+            if (bad.isNotEmpty()) return bad to logExcerpt("test.log")
+            val inf1 = StringBuilder(); val inf2 = StringBuilder()
+            val dom = PhoneVpn.socksFetch(TEST_PORT, "connectivitycheck.gstatic.com", "/generate_204", 1, inf1)
+            val big = PhoneVpn.socksFetch(TEST_PORT, "speed.cloudflare.com", "/__down?bytes=300000", 250000, inf2)
+            lastInfo = "by address OK; by name ${if (dom.isEmpty()) "OK" else "FAILED ($dom)"}; 300 KB download ${if (big.isEmpty()) "OK" else "FAILED ($big)"} ($inf2)"
+            return (if (dom.isNotEmpty()) "web request by name failed: $dom" else if (big.isNotEmpty()) "the 300 KB download failed: $big" else "") to logExcerpt("test.log")
+        } finally {
+            try { proc.destroyForcibly() } catch (_: Throwable) { }
+            File(dir, "test.json").delete()
+        }
+    }
+
+    /**
+     * Tries the saved server as it is, then with multiplexing, ALPN and fingerprint changed one by one, and reports which pass a real
+     * request. Nothing is saved. Lines go to [onLine] as they are known.
+     */
+    suspend fun connectionTest(base: XrayServer, onLine: (String) -> Unit): List<TestResult> = withContext(Dispatchers.IO) {
+        val out = mutableListOf<TestResult>()
+        val lib = prepareBinary()
+        if (lib == null) { onLine("Xray engine missing from this build"); return@withContext out }
+        fun say(t: String) { val r = be.mygod.vpnhotspot.util.AppLog.redact(t); appendLog("Test: $r"); onLine(r) }
+        say("Server: ${base.describe()}")
+        val r0 = try { resolve(base) } catch (_: Throwable) { base }
+        say("Server name resolves to ${r0.host}${if (r0.hostName.isNotEmpty()) " (from ${r0.hostName})" else ""}")
+        val t0 = System.currentTimeMillis()
+        try {
+            java.net.Socket().use { it.connect(java.net.InetSocketAddress(r0.host, r0.port), 8000) }
+            say("TCP connection to the server port: OK (${System.currentTimeMillis() - t0} ms)")
+        } catch (e: Throwable) { say("TCP connection to the server port: FAILED (${e.javaClass.simpleName}). Check the address, the port and the network.") }
+        val ws = probeWsFor(r0)
+        if (ws.isNotEmpty()) say(ws)
+        val variants = mutableListOf<Pair<String, XrayServer>>()
+        variants += "as saved" to base
+        if (base.mux) variants += "multiplexing off" to base.copy(mux = false)
+        if (base.network == "ws" && base.security == "tls") {
+            if (base.alpn != "http/1.1") variants += "ALPN http/1.1" to base.copy(alpn = "http/1.1")
+            if (base.fingerprint != "chrome") variants += "fingerprint chrome" to base.copy(fingerprint = "chrome")
+            if (base.mux) variants += "multiplexing off + fingerprint chrome" to base.copy(mux = false, fingerprint = "chrome")
+            if (base.mux) variants += "multiplexing off + ALPN http/1.1" to base.copy(mux = false, alpn = "http/1.1")
+            variants += "ALPN http/1.1 + fingerprint chrome" to base.copy(alpn = "http/1.1", fingerprint = "chrome")
+        }
+        for ((label, v) in variants) {
+            say("Trying: $label ...")
+            lastInfo = ""
+            val (bad, excerpt) = try { trial(v, lib) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { "error ${e.javaClass.simpleName}" to "" }
+            out += TestResult(label, v, bad.isEmpty(), bad)
+            say(if (bad.isEmpty()) "  WORKS: $lastInfo" else "  FAILS: $bad. $lastInfo $excerpt")
+        }
+        val pass = out.filter { it.ok }
+        say(when {
+            pass.isEmpty() -> "Result: no setting works. The server itself or the network is blocking it (a new server, a wrong ID, a blocked or non-zero-rated address or a data package problem)."
+            out.first().ok -> "Result: the saved settings work in this test. The problem is elsewhere (see the other log lines)."
+            else -> "Result: the saved settings fail, but \"${pass.first().label}\" works. Tap Use this setting."
+        })
+        out
+    }
 
     /** Last error lines of an Xray log, with ids and links hidden, for the error log. */
     fun logExcerpt(name: String): String = try {
@@ -529,7 +623,7 @@ object XrayController {
                     val problem = diagnose(log)
                     if (problem != null && problem != lastProblem) {
                         lastProblem = problem
-                        appendLog("Server problem: $problem")
+                        appendLog("Server problem: $problem Xray said: ${logExcerpt("xray.log")}")
                         _message.value = "Connected, but " + problem
                     }
                 }

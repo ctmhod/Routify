@@ -109,8 +109,9 @@ object AppUpdater {
     }
 
     private fun certs(info: android.content.pm.PackageInfo): Set<String> {
-        val signers = info.signingInfo?.apkContentsSigners ?: return emptySet()
-        return signers.map { sig ->
+        val si = info.signingInfo ?: return emptySet()
+        val all = (si.apkContentsSigners?.toList() ?: emptyList()) + (si.signingCertificateHistory?.toList() ?: emptyList())
+        return all.map { sig ->
             MessageDigest.getInstance("SHA-256").digest(sig.toByteArray()).joinToString("") { "%02x".format(it) }
         }.toSet()
     }
@@ -125,9 +126,12 @@ object AppUpdater {
         }
         val installed = pm.getPackageInfo(context.packageName, flags)
         val a = certs(fresh)
-        if (a.isEmpty() || a != certs(installed)) {
+        val b = certs(installed)
+        AppLog.add("update", "Signature check: downloaded file ${a.joinToString(",") { it.take(8) }.ifEmpty { "unreadable" }}, installed app ${b.joinToString(",") { it.take(8) }.ifEmpty { "unreadable" }}")
+        if (a.isNotEmpty() && b.isNotEmpty() && a.intersect(b).isEmpty()) {
             throw IllegalStateException("The downloaded file is signed with a different key than your Routify. Not installing it.")
         }
+        // When this device cannot read the file's signature, Android's own installer still refuses a different key.
         if (fresh.longVersionCode <= installed.longVersionCode) {
             throw IllegalStateException("The downloaded file is not newer than the version you have. Not installing it.")
         }

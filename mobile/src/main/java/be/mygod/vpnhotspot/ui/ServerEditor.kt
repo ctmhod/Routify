@@ -14,17 +14,17 @@ import androidx.compose.ui.window.DialogProperties
 import be.mygod.vpnhotspot.xray.XrayServer
 
 @Composable
-private fun Pick(label: String, value: String, options: List<String>, onPick: (String) -> Unit) {
+private fun Pick(label: String, value: String, options: List<String>, emptyLabel: String = "none", onPick: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Column {
         Text(label, style = MaterialTheme.typography.bodySmall)
         Box {
             OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
-                Text(value.ifEmpty { "none" }, Modifier.weight(1f))
+                Text(value.ifEmpty { emptyLabel }, Modifier.weight(1f))
                 Text("v")
             }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                options.forEach { o -> DropdownMenuItem(text = { Text(o.ifEmpty { "none" }) }, onClick = { onPick(o); open = false }) }
+                options.forEach { o -> DropdownMenuItem(text = { Text(o.ifEmpty { emptyLabel }) }, onClick = { onPick(o); open = false }) }
             }
         }
     }
@@ -79,7 +79,7 @@ fun ServerEditor(start: XrayServer, inUse: Boolean, onClose: () -> Unit, onSave:
                     Pick("TLS type", s.security, listOf("none", "tls", "reality")) { s = s.copy(security = it) }
                     if (s.security != "none") {
                         field("Server Name Indication (SNI)", s.sni, { s = s.copy(sni = it) })
-                        Pick("Fingerprint", s.fingerprint, listOf("", "chrome", "firefox", "safari", "ios", "android", "edge", "random", "randomized")) { s = s.copy(fingerprint = it) }
+                        Pick("Fingerprint", s.fingerprint, listOf("", "go", "chrome", "firefox", "safari", "ios", "android", "edge", "random", "randomized"), emptyLabel = "default (android)") { s = s.copy(fingerprint = it) }
                         Pick("Alpn", s.alpn, listOf("", "h2", "http/1.1", "h2,http/1.1")) { s = s.copy(alpn = it) }
                     }
                     if (s.security == "reality") {

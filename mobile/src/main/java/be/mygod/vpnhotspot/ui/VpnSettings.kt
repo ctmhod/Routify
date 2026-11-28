@@ -213,7 +213,9 @@ fun VpnTestRow() {
         confirmButton = {
             Column {
                 val server = XrayController.savedServers().getOrNull(XrayController.selected)
-                val best = if (results.isNotEmpty() && !results.first().ok) results.firstOrNull { it.ok } else null
+                val top = results.filter { it.ok }.maxByOrNull { it.kbps }
+                val first = results.firstOrNull()
+                val best = if (top != null && first != null && top !== first && (!first.ok || top.kbps > first.kbps * 3 / 2)) top else null
                 if (best != null) TextButton(onClick = {
                     val links = XrayController.savedLinks().toMutableList()
                     val i = XrayController.selected

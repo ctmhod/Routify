@@ -57,7 +57,10 @@ data class XrayServer(
                 // WebSocket needs HTTP/1.1, so never offer h2 for it.
                 val protos = alpn.split(',').map { it.trim() }.filter { it.isNotEmpty() && !(network == "ws" && it == "h2") }
                 if (protos.isNotEmpty()) put("alpn", JSONArray(protos))
-                if (fingerprint.isNotEmpty()) put("fingerprint", fingerprint)
+                // Empty means "android": its TLS hello is small and fits one packet, which carriers that zero-rate by name can read
+                // (Xray's own default hello is split in two packets). "go" keeps Xray's plain hello.
+                val fp = if (fingerprint.isEmpty()) "android" else fingerprint
+                if (fp != "go") put("fingerprint", fp)
             })
             "reality" -> stream.put("realitySettings", JSONObject().put("serverName", tlsName)
                 .put("fingerprint", fingerprint.ifEmpty { "chrome" })

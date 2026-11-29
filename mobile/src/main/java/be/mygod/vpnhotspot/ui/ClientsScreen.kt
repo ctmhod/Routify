@@ -141,7 +141,6 @@ fun ClientsScreen(model: ClientViewModel, snackbarHostState: SnackbarHostState) 
                                 }
                             }
                         },
-                        onSetNicknameToVendor = { model.performMacLookup(client.mac, true) },
                         onToggleBlocked = {
                             scope.launch {
                                 try {
@@ -167,7 +166,6 @@ private fun ClientRow(
     snackbarHostState: SnackbarHostState,
     onPendingMacLookup: () -> Unit,
     onNickname: (AnnotatedString) -> Unit,
-    onSetNicknameToVendor: () -> Unit,
     onToggleBlocked: () -> Unit,
     onQueryStats: suspend () -> ClientStats,
 ) {
@@ -336,12 +334,6 @@ private fun ClientRow(
                 }
             },
             dismissButton = {
-                DialogNeutralButton(onClick = {
-                    onSetNicknameToVendor()
-                    editingNickname = false
-                }) {
-                    Text(stringResource(R.string.clients_nickname_set_to_vendor))
-                }
                 DialogDismissButton(onClick = { editingNickname = false }) {
                     Text(stringResource(android.R.string.cancel))
                 }

@@ -201,6 +201,30 @@ object XrayController {
         }
     }
 
+    /** Reads the ALPN list out of a captured TLS ClientHello ("none" when absent or unreadable). */
+    private fun helloAlpn(b: ByteArray, n: Int): String {
+        try {
+            fun u8(i: Int) = b[i].toInt() and 255
+            fun u16(i: Int) = (u8(i) shl 8) or u8(i + 1)
+            if (n < 50 || u8(0) != 0x16 || u8(5) != 1) return "unknown"
+            var i = 9 + 2 + 32
+            i += 1 + u8(i)
+            i += 2 + u16(i)
+            i += 1 + u8(i)
+            val end = minOf(n, i + 2 + u16(i)); i += 2
+            while (i + 4 <= end) {
+                val t = u16(i); val l = u16(i + 2)
+                if (t == 0x10) {
+                    var j = i + 6; val e = i + 4 + l; val out = mutableListOf<String>()
+                    while (j < e && j < n) { val k = u8(j); out += String(b, j + 1, k, Charsets.ISO_8859_1); j += 1 + k }
+                    return out.joinToString(",").ifEmpty { "none" }
+                }
+                i += 4 + l
+            }
+            return "none"
+        } catch (_: Throwable) { return "unknown" }
+    }
+
     /**
      * Sends nothing to the real server: points the engine at a local listener and measures the first TLS message (ClientHello) the
      * engine would send with these settings. Carriers that zero-rate by server name read it from the first network packet, and a hello
@@ -232,7 +256,7 @@ object XrayController {
                 val total = if (n >= 5 && buf[0].toInt() == 0x16) ((buf[3].toInt() and 255) shl 8 or (buf[4].toInt() and 255)) + 5 else n
                 val name = local.sni
                 val seen = name.isNotEmpty() && String(buf, 0, n, Charsets.ISO_8859_1).contains(name)
-                return "first TLS message $total bytes, " + (if (total <= 1300) "fits in one packet" else "does NOT fit in one packet (split in two or more)") + (if (seen) ", name $name visible" else "")
+                return "first TLS message $total bytes, " + (if (total <= 1300) "fits in one packet" else "does NOT fit in one packet (split in two or more)") + (if (seen) ", name $name visible" else "") + ", ALPN offered: " + helloAlpn(buf, n)
             }
         } catch (e: Throwable) { return "could not measure (${e.javaClass.simpleName})" }
         finally { try { proc.destroyForcibly() } catch (_: Throwable) { }; try { ss.close() } catch (_: Throwable) { }; File(dir, "hello.json").delete() }
@@ -290,10 +314,12 @@ object XrayController {
             say(if (bad.isEmpty()) "  WORKS: $lastInfo" + (if (lastKbps in 0..60) ". Data flows, but slowly (${lastKbps} kbps): a throttled line or a slow server, not a wrong setting." else "") else "  FAILS: $bad. $lastInfo $excerpt")
         }
         val pass = out.filter { it.ok }
+        val top = pass.maxByOrNull { it.kbps }
         say(when {
             pass.isEmpty() -> "Result: no setting got 30 KB through. Compare with this phone's own line speed above: if the phone's own line is also very slow, the line is throttled and this test cannot judge the settings. Otherwise the server or the network is blocking it (wrong ID, blocked address, or data package)."
-            out.first().ok -> "Result: the saved settings work in this test. The problem is elsewhere (see the other log lines)."
-            else -> "Result: the saved settings fail, but \"${pass.first().label}\" works. Tap Use this setting."
+            out.first().ok && (top == null || top === out.first() || top.kbps <= out.first().kbps * 3 / 2) -> "Result: the saved settings work in this test. The problem is elsewhere (see the other log lines)."
+            out.first().ok -> "Result: the saved settings work (${out.first().kbps} kbps), but \"${top!!.label}\" is faster (${top.kbps} kbps). Tap Use this setting."
+            else -> "Result: the saved settings fail, but \"${top!!.label}\" works and is the fastest (${top.kbps} kbps). Tap Use this setting."
         })
         out
     }
@@ -307,9 +333,10 @@ object XrayController {
         try {
             val lib = prepareBinary() ?: return@withContext server
             val list = mutableListOf<Pair<String, XrayServer>>("as saved" to server)
+            if (server.network == "ws" && server.security == "tls" && server.alpn != "http/1.1") list += "ALPN http/1.1" to server.copy(alpn = "http/1.1")
             if (server.mux) list += "multiplexing off" to server.copy(mux = false)
             if (server.network == "ws" && server.security == "tls") {
-                if (server.alpn != "http/1.1") list += "ALPN http/1.1" to server.copy(alpn = "http/1.1", mux = false)
+                if (server.alpn != "http/1.1") list += "ALPN http/1.1, multiplexing off" to server.copy(alpn = "http/1.1", mux = false)
                 if (server.fingerprint != "chrome") list += "fingerprint chrome" to server.copy(fingerprint = "chrome", mux = false)
                 list += "fingerprint go" to server.copy(fingerprint = "go", mux = false)
             }

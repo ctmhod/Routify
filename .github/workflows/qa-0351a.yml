@@ -1,0 +1,115 @@
+name: QA v0.3.51 Tethering page sections
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Run id of the Release v0.3.51 build"
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - name: Download the built x86_64 APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download ${{ inputs.run_id }} --repo ctmhod/Routify --name apk --dir apkdl
+          ls -l apkdl
+          cp apkdl/Routify-v0.3.51-x86_64.apk /tmp/test-x86_64.apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Write test script
+        run: |
+          cat > test.py <<'PY_EOF'
+          import subprocess,re,time,os,xml.etree.ElementTree as ET
+          os.makedirs('shots',exist_ok=True)
+          R=[]
+          def sh(c,t=90):
+              p=subprocess.run(c,shell=True,capture_output=True,text=True,timeout=t); return (p.stdout+p.stderr)
+          def adb(c,t=90): return sh('adb '+c,t)
+          def log(s): R.append(s); print(s,flush=True)
+          def shot(n):
+              with open(f'shots/{n}.png','wb') as f: f.write(subprocess.run('adb exec-out screencap -p',shell=True,capture_output=True).stdout)
+          def nodes():
+              adb('shell uiautomator dump /sdcard/u.xml'); adb('pull /sdcard/u.xml ui.xml')
+              out=[]
+              for n in ET.parse('ui.xml').iter('node'):
+                  m=re.match(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]',n.get('bounds',''))
+                  if m:
+                      a=list(map(int,m.groups())); out.append((n.get('text',''),n.get('content-desc',''),((a[0]+a[2])//2,(a[1]+a[3])//2)))
+              return out
+          def texts(): return [t for t,d,x in nodes() if t]
+          SZ=re.search(r'(\d+)x(\d+)',adb('shell wm size')); W,H=int(SZ.group(1)),int(SZ.group(2))
+          def nav(i): adb(f'shell input tap {int(W*(0.125+0.25*i))} {int(H*0.885)}'); time.sleep(3)
+          def swipe_up(): adb(f'shell input swipe {W//2} {int(H*0.72)} {W//2} {int(H*0.30)} 500'); time.sleep(2)
+          def swipe_top():
+              for i in range(8): adb(f'shell input swipe {W//2} {int(H*0.25)} {W//2} {int(H*0.9)} 150')
+          def tap(l):
+              for t,d,xy in nodes():
+                  if t==l:
+                      adb(f'shell input tap {xy[0]} {xy[1]}'); time.sleep(2.5); return True
+              return False
+          def open_settings():
+              adb('shell am force-stop app.routify')
+              adb('shell monkey -p app.routify -c android.intent.category.LAUNCHER 1'); time.sleep(9); nav(3); time.sleep(2); swipe_top()
+          def scan(tag):
+              last=None
+              for i in range(14):
+                  cur=texts()
+                  if cur==last: break
+                  last=cur; swipe_up()
+              shot(tag+'-bottom'); return texts()
+          adb('shell settings put global hide_error_dialogs 1')
+          log(adb('install -r /tmp/test-x86_64.apk').strip())
+          for p in ['ACCESS_FINE_LOCATION','ACCESS_COARSE_LOCATION','POST_NOTIFICATIONS']:
+              adb('shell pm grant app.routify android.permission.'+p)
+          def go_tethering():
+              adb('shell am force-stop app.routify')
+              adb('shell monkey -p app.routify -c android.intent.category.LAUNCHER 1'); time.sleep(9); nav(0); time.sleep(2)
+          go_tethering(); shot('tethering-top')
+          tx=texts(); log('TOP texts: '+', '.join(tx))
+          swipe_up(); shot('tethering-bottom')
+          tb=texts(); log('BOTTOM texts: '+', '.join(tb))
+          allt=tx+[x for x in tb if x not in tx]
+          want=['WI-FI SHARING','Repeater','Wi\u2011Fi hotspot','Temporary Wi\u2011Fi hotspot','WIRED & BLUETOOTH','USB tethering','Ethernet tethering','ADVANCED','Static IP','Manage system tethering\u2026']
+          pos=[allt.index(w) if w in allt else -1 for w in want]
+          log('POSITIONS '+str(list(zip(want,pos))))
+          log('ORDER OK = '+str(all(p>=0 for p in pos) and pos==sorted(pos)))
+          if tap('Manage system tethering\u2026'):
+              time.sleep(3); shot('manage-opened'); log('MANAGE tapped, screen texts: '+', '.join(texts()[:10]))
+          fatal=sh("adb logcat -d | grep -E 'FATAL EXCEPTION' | head -3").strip()
+          log('CRASH: '+(fatal or 'none'))
+          open('report.txt','w').write('\n'.join(R))
+          PY_EOF
+          cat > run.sh <<'SH_EOF'
+          python3 test.py
+          SH_EOF
+      - name: Run on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          profile: pixel_5
+          disable-animations: true
+          script: bash run.sh
+      - name: Upload test output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-output
+          path: |
+            shots
+            report.txt
+          retention-days: 3

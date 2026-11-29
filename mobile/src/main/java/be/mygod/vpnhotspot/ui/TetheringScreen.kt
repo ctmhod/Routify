@@ -126,7 +126,6 @@ fun TetheringScreen(
     onConfigureAp: () -> Unit,
     onStopRepeater: () -> Unit,
     onStopTemporaryHotspot: () -> Unit,
-    onStartRepeaterWps: (String?) -> Unit,
 ) {
     val context = LocalContext.current
     val inspectionMode = LocalInspectionMode.current
@@ -142,8 +141,6 @@ fun TetheringScreen(
     ) {
         TextFieldState(staticIpDraft.orEmpty())
     }
-    var wpsDialog by rememberSaveable { mutableStateOf(false) }
-    var wpsPin by rememberTextFieldValueAtEnd("", wpsDialog)
     val tetherTypeVersion by if (inspectionMode) remember { mutableIntStateOf(0) } else rememberTetherTypeVersion()
     var manageBarVersion by remember { mutableIntStateOf(0) }
     val manageOffloadEnabled = if (inspectionMode) false else remember(manageBarVersion) {
@@ -240,7 +237,6 @@ fun TetheringScreen(
         launcher::launch
     }
     val showRepeater = inspectionMode || Services.p2p != null
-    val showRepeaterWps = repeaterActive == true && WifiP2pManagerHelper.startWps != null
     val showBluetooth = inspectionMode || (context.packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH) &&
             bluetoothTethering != null)
     val bluetoothActive = remember(showBluetooth, bluetoothTethering, bluetoothVersion, tetherStates.tethered) {
@@ -282,14 +278,6 @@ fun TetheringScreen(
                             checked = active,
                             onClick = onConfigureRepeater,
                             onCheckedChange = toggleRepeater,
-                        )
-                    }
-                    if (showRepeaterWps) row("repeater_wps") {
-                        PreferenceRow(
-                            modifier = Modifier.padding(start = 48.dp),
-                            icon = R.drawable.ic_wifi_protected_setup,
-                            title = stringResource(R.string.repeater_wps),
-                            onClick = { if (active) wpsDialog = true },
                         )
                     }
                 }
@@ -525,47 +513,6 @@ fun TetheringScreen(
             },
         )
     }
-    if (wpsDialog) {
-        val focusRequester = rememberDialogFocusRequester()
-        val wpsTitle = stringResource(R.string.repeater_wps_dialog_title)
-        AlertDialog(
-            onDismissRequest = { wpsDialog = false },
-            title = { Text(wpsTitle) },
-            text = {
-                OutlinedTextField(
-                    value = wpsPin,
-                    onValueChange = { wpsPin = it },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(focusRequester)
-                        .semantics { contentDescription = wpsTitle },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    shape = OutlinedTextFieldDefaults.roundedShape,
-                    colors = OutlinedTextFieldDefaults.tonalColors(),
-                )
-            },
-            confirmButton = {
-                DialogConfirmButton(onClick = {
-                    onStartRepeaterWps(wpsPin.text)
-                    wpsDialog = false
-                }) {
-                    Text(stringResource(android.R.string.ok))
-                }
-            },
-            dismissButton = {
-                DialogNeutralButton(onClick = {
-                    onStartRepeaterWps(null)
-                    wpsDialog = false
-                }) {
-                    Text(stringResource(R.string.repeater_wps_dialog_pbc))
-                }
-                DialogDismissButton(onClick = { wpsDialog = false }) {
-                    Text(stringResource(android.R.string.cancel))
-                }
-            },
-        )
-    }
 }
 
 @Composable
@@ -732,7 +679,6 @@ private fun TetheringPreview() {
             onConfigureAp = {},
             onStopRepeater = {},
             onStopTemporaryHotspot = {},
-            onStartRepeaterWps = {},
         )
     }
 }

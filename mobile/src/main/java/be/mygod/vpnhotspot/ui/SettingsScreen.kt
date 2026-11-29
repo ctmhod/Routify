@@ -382,7 +382,7 @@ row(R.string.settings_service_clean) {
                 )
             }
 row("routify_update") { UpdateRow() }
-row("routify_error_log") { ErrorLogRow() }
+if (developerOptionsOn(context)) row("routify_error_log") { ErrorLogRow() }
 row(R.string.settings_misc_logcat) {
                 PreferenceRow(
                     icon = R.drawable.ic_bug_report,

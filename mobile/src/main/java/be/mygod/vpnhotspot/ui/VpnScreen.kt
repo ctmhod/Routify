@@ -244,7 +244,7 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
                 }
             }
         }
-        if (logText.isNotBlank()) item {
+        if (logText.isNotBlank() && developerOptionsOn(context)) item {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp)) {
                     Text("Error log (ids and links are hidden)", style = MaterialTheme.typography.titleSmall)

@@ -138,6 +138,11 @@ fun VpnLogRow() {
 }
 
 /** Settings row that opens the app-wide error log (Copy and Clear). */
+/** True when Android Developer options are switched on. The Error log is shown only then. */
+fun developerOptionsOn(context: Context): Boolean =
+    android.provider.Settings.Global.getInt(context.contentResolver,
+        android.provider.Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1
+
 @Composable
 fun ErrorLogRow() {
     val context = LocalContext.current

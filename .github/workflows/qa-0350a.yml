@@ -1,0 +1,120 @@
+name: QA v0.3.50 Error log only with Developer options
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Run id of the Release v0.3.50 build"
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - name: Download the built x86_64 APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download ${{ inputs.run_id }} --repo ctmhod/Routify --name apk --dir apkdl
+          ls -l apkdl
+          cp apkdl/Routify-v0.3.50-x86_64.apk /tmp/test-x86_64.apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Write test script
+        run: |
+          cat > test.py <<'PY_EOF'
+          import subprocess,re,time,os,xml.etree.ElementTree as ET
+          os.makedirs('shots',exist_ok=True)
+          R=[]
+          def sh(c,t=90):
+              p=subprocess.run(c,shell=True,capture_output=True,text=True,timeout=t); return (p.stdout+p.stderr)
+          def adb(c,t=90): return sh('adb '+c,t)
+          def log(s): R.append(s); print(s,flush=True)
+          def shot(n):
+              with open(f'shots/{n}.png','wb') as f: f.write(subprocess.run('adb exec-out screencap -p',shell=True,capture_output=True).stdout)
+          def nodes():
+              adb('shell uiautomator dump /sdcard/u.xml'); adb('pull /sdcard/u.xml ui.xml')
+              out=[]
+              for n in ET.parse('ui.xml').iter('node'):
+                  m=re.match(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]',n.get('bounds',''))
+                  if m:
+                      a=list(map(int,m.groups())); out.append((n.get('text',''),n.get('content-desc',''),((a[0]+a[2])//2,(a[1]+a[3])//2)))
+              return out
+          def texts(): return [t for t,d,x in nodes() if t]
+          SZ=re.search(r'(\d+)x(\d+)',adb('shell wm size')); W,H=int(SZ.group(1)),int(SZ.group(2))
+          def nav(i): adb(f'shell input tap {int(W*(0.125+0.25*i))} {int(H*0.885)}'); time.sleep(3)
+          def swipe_up(): adb(f'shell input swipe {W//2} {int(H*0.72)} {W//2} {int(H*0.30)} 500'); time.sleep(2)
+          def swipe_top():
+              for i in range(8): adb(f'shell input swipe {W//2} {int(H*0.25)} {W//2} {int(H*0.9)} 150')
+          def tap(l):
+              for t,d,xy in nodes():
+                  if t==l:
+                      adb(f'shell input tap {xy[0]} {xy[1]}'); time.sleep(2.5); return True
+              return False
+          def open_settings():
+              adb('shell am force-stop app.routify')
+              adb('shell monkey -p app.routify -c android.intent.category.LAUNCHER 1'); time.sleep(9); nav(3); time.sleep(2); swipe_top()
+          def scan(tag):
+              found=False
+              for i in range(8):
+                  shot(f'{tag}-{i}')
+                  if 'Error log' in texts(): found=True; break
+                  swipe_up()
+              return found
+          adb('shell settings put global hide_error_dialogs 1')
+          log(adb('install -r /tmp/test-x86_64.apk').strip())
+          for p in ['ACCESS_FINE_LOCATION','ACCESS_COARSE_LOCATION','POST_NOTIFICATIONS']:
+              adb('shell pm grant app.routify android.permission.'+p)
+          # 1) developer options OFF
+          adb('shell settings put global development_settings_enabled 0')
+          log('dev options value: '+adb('shell settings get global development_settings_enabled').strip())
+          open_settings()
+          f=scan('off'); log('DEV OFF: Error log row present = '+str(f)+' (expected False)')
+          # also check the whole settings list for the other rows to prove the page rendered
+          swipe_top(); log('DEV OFF page texts: '+', '.join(texts()[:12]))
+          # 2) developer options ON
+          adb('shell settings put global development_settings_enabled 1')
+          log('dev options value: '+adb('shell settings get global development_settings_enabled').strip())
+          open_settings()
+          f=scan('on'); log('DEV ON: Error log row present = '+str(f)+' (expected True)')
+          if f:
+              tap('Error log'); time.sleep(2); shot('on-dialog')
+              t=texts(); log('DEV ON dialog texts: '+', '.join(t[:14]))
+              log('has Copy: '+str('Copy' in t)+', has Clear: '+str('Clear' in t))
+              tap('Copy'); time.sleep(1); shot('on-after-copy')
+              tap('Clear'); time.sleep(1); shot('on-after-clear')
+              log('after Clear: '+', '.join(texts()[:14]))
+          fatal=sh("adb logcat -d | grep -E 'FATAL EXCEPTION' | head -3").strip()
+          log('CRASH: '+(fatal or 'none'))
+          open('report.txt','w').write('\n'.join(R))
+          PY_EOF
+          cat > run.sh <<'SH_EOF'
+          python3 test.py
+          SH_EOF
+      - name: Run on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          profile: pixel_5
+          disable-animations: true
+          script: bash run.sh
+      - name: Upload test output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-output
+          path: |
+            shots
+            report.txt
+          retention-days: 3

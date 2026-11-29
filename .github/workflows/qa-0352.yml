@@ -69,7 +69,7 @@ jobs:
           mkdir -p /tmp/hevb
           git clone --recursive https://github.com/heiher/hev-socks5-tunnel /tmp/hevb/jni
           cd /tmp/hevb/jni && git checkout -q d8a32b2 && git submodule update --init --recursive && cd /tmp/hevb
-          $ANDROID_NDK_HOME/ndk-build NDK_PROJECT_PATH=/tmp/hevb APP_BUILD_SCRIPT=/tmp/hevb/jni/Android.mk NDK_APPLICATION_MK=/tmp/hevb/Application.mk -j4
+          $ANDROID_NDK_HOME/ndk-build NDK_PROJECT_PATH=/tmp/hevb APP_BUILD_SCRIPT=/tmp/hevb/jni/Android.mk NDK_APPLICATION_MK=/tmp/hevb/jni/Application.mk -j4
           for abi in arm64-v8a armeabi-v7a x86 x86_64; do
             mkdir -p $GITHUB_WORKSPACE/mobile/src/main/jniLibs/$abi
             cp /tmp/hevb/libs/$abi/libhev-socks5-tunnel.so $GITHUB_WORKSPACE/mobile/src/main/jniLibs/$abi/

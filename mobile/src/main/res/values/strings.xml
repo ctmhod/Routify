@@ -280,8 +280,7 @@
     <string name="settings_service_ipv6_mode_block_summary">Prevent IPv6 leaks on downstream interfaces.</string>
     <string name="settings_service_ipv6_mode_nat_summary">Assign a deterministic app-owned ULA &lt;tt&gt;/64&lt;/tt&gt; and proxy downstream IPv6 &lt;tt&gt;TCP&lt;/tt&gt;/&lt;tt&gt;UDP&lt;/tt&gt; plus best-effort &lt;tt&gt;ICMPv6&lt;/tt&gt; through the root daemon. This is userspace work, not full packet NAT, and it does not forward arbitrary IPv6 next-header protocols.</string>
     <string name="settings_service_auto_start">Auto start services</string>
-    <string name="settings_service_auto_start_summary">Restore services if they were running before device reboot or app
-        update</string>
+    <string name="settings_service_auto_start_summary">When Routify is opened again after it was closed, killed or crashed (or after a restart or update), switch back on what was on before: the VPN, Repeater, hotspot and Bluetooth sharing. The VPN is restarted from zero, so connections drop for a few seconds.</string>
     <string name="settings_service_repeater_supplicant_mode_warning">Short network names may require Supplicant mode</string>
     <string name="settings_service_temp_hotspot_use_system">Use system configuration for temporary hotspot</string>
     <string name="settings_service_temp_hotspot_use_system_summary">Will conflict with other apps using local only

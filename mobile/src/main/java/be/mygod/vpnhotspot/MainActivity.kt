@@ -33,6 +33,7 @@ class MainActivity : ComponentActivity() {
         lifecycle.addObserver(model)
         WifiDoubleLock.ActivityListener(this)
         lifecycle.coroutineScope.launch { BootReceiver.startIfEnabled() }
+        be.mygod.vpnhotspot.xray.XrayBoot.appOpened()
         setContent {
             val context = LocalContext.current
             val uriHandler = remember(context) {

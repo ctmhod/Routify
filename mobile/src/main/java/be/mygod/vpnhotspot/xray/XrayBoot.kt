@@ -38,6 +38,33 @@ object XrayBoot {
         }
     }
 
+    @Volatile private var openHandled = false
+
+    /**
+     * Routify was opened in a new process (after it was closed, killed or crashed). With "Auto start services" on and
+     * the VPN wanted, stop whatever is left of the old VPN and connect again from zero. Once per process.
+     */
+    fun appOpened() {
+        if (openHandled) return
+        openHandled = true
+        if (!app.pref.getBoolean(be.mygod.vpnhotspot.BootReceiver.KEY, false) || !XrayController.wantConnected || running) return
+        running = true
+        XrayController.appendLog("Auto start: Routify was opened again and the VPN was on, restarting it from zero")
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { XrayController.refresh() }
+                if (XrayController.running.value) XrayController.stop()
+                try { XrayService.start() } catch (e: Throwable) { XrayController.appendLog("Auto start: background notification: ${e.javaClass.simpleName}") }
+                reconnect()
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) {
+                XrayController.appendLog("Auto start: reconnect failed: ${e.javaClass.simpleName}")
+            } finally {
+                running = false
+                if (!XrayController.running.value) try { XrayService.stop() } catch (_: Throwable) { }
+            }
+        }
+    }
+
     private suspend fun waitFor(seconds: Int, what: String, ok: () -> Boolean): Boolean {
         for (i in 0 until seconds / 3) { if (ok()) return true; delay(3000) }
         XrayController.appendLog("Boot: gave up waiting for $what")

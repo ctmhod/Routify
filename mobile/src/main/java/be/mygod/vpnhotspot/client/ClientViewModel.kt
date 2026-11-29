@@ -93,8 +93,11 @@ class ClientViewModel : ViewModel(), DefaultLifecycleObserver {
             AppDatabase.instance.clientRecordDao.lookupOrDefaultFlow(client.mac)
         }) { records ->
             clients.zip(records)
-        }.combine(trafficRates) { rows, rates ->
-            rows.map { (client, record) -> ClientRowState(client, record, rates[client.iface to client.mac]) }
+        }.combine(trafficRates) { rows, rates -> rows to rates }.combine(LimitsEnforcer.rates) { (rows, rates), own ->
+            rows.map { (client, record) ->
+                val mine = own[client.macString.lowercase()]
+                ClientRowState(client, record, if (mine != null) TrafficRate(mine.send, mine.receive) else rates[client.iface to client.mac])
+            }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -415,6 +418,7 @@ class ClientViewModel : ViewModel(), DefaultLifecycleObserver {
 
     override fun onStart(owner: LifecycleOwner) {
         LimitsEnforcer.ensureRunning()
+        LimitsEnforcer.visible = true
         startedJob = viewModelScope.launch {
             if (Services.p2p != null) launch {
                 try {
@@ -434,6 +438,7 @@ class ClientViewModel : ViewModel(), DefaultLifecycleObserver {
         }
     }
     override fun onStop(owner: LifecycleOwner) {
+        LimitsEnforcer.visible = false
         startedJob?.cancel()
         startedJob = null
     }

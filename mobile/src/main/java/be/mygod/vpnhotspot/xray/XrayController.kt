@@ -67,6 +67,10 @@ object XrayController {
         get() = prefs.getString("dns_server", null)?.takeIf { isIpv4(it) } ?: "1.1.1.1"
         set(v) = prefs.edit().putString("dns_server", v).apply()
     fun isIpv4(s: String) = Regex("^((25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])$").matches(s)
+    /** On: Connect puts only this device on the VPN and shares nothing (the engine listens on this device only). Implies phoneVpn. */
+    var deviceOnly: Boolean
+        get() = prefs.getBoolean("device_only", false)
+        set(v) = prefs.edit().putBoolean("device_only", v).apply()
     /** Off: Connect shares to other devices only. On: this phone or tablet is on the VPN too. */
     var phoneVpn: Boolean
         get() = prefs.getBoolean("phone_vpn", false)
@@ -77,7 +81,7 @@ object XrayController {
         get() = prefs.getBoolean("block_on_fail", false)
         set(v) = prefs.edit().putBoolean("block_on_fail", v).apply()
 
-    /** On (default): the connection is checked every 15 s and restarted when it stalls; Wi-Fi and CPU stay awake while connected. */
+    /** On (default): the connection is checked every 10 s and restarted when it stalls; Wi-Fi and CPU stay awake while connected. */
     var keepHealthy: Boolean
         get() = prefs.getBoolean("keep_healthy", true)
         set(v) = prefs.edit().putBoolean("keep_healthy", v).apply()
@@ -425,9 +429,9 @@ object XrayController {
             inbounds.put(JSONObject().put("tag", "socks-in").put("port", PHONE_PORT).put("listen", "127.0.0.1")
                 .put("protocol", "socks").put("settings", JSONObject().put("udp", true).put("auth", "noauth")))
         } else if (proxy) {
-            inbounds.put(JSONObject().put("tag", "http-in").put("port", HTTP_PORT).put("listen", "0.0.0.0")
+            inbounds.put(JSONObject().put("tag", "http-in").put("port", HTTP_PORT).put("listen", if (deviceOnly) "127.0.0.1" else "0.0.0.0")
                 .put("protocol", "http").put("settings", JSONObject()))
-            inbounds.put(JSONObject().put("tag", "socks-in").put("port", SOCKS_PORT).put("listen", "0.0.0.0")
+            inbounds.put(JSONObject().put("tag", "socks-in").put("port", SOCKS_PORT).put("listen", if (deviceOnly) "127.0.0.1" else "0.0.0.0")
                 .put("protocol", "socks").put("settings", JSONObject().put("udp", true).put("auth", "noauth")))
         } else {
             inbounds
@@ -568,7 +572,7 @@ object XrayController {
     }
 
     /** True when the local proxy mode is used (manual choice, or auto without root). */
-    fun useProxy(): Boolean = mode == "proxy" || (mode == "auto" && _root.value != true)
+    fun useProxy(): Boolean = deviceOnly || mode == "proxy" || (mode == "auto" && _root.value != true)
 
     private var proxyProc: java.lang.Process? = null
 
@@ -628,7 +632,8 @@ object XrayController {
             } else {
                 File(dir, "state").writeText("proxy")
                 _running.value = true
-                _message.value = "Proxy on (HTTP $HTTP_PORT, SOCKS $SOCKS_PORT)"
+                try { be.mygod.vpnhotspot.limits.LimitsEnforcer.ensureRunning() } catch (_: Throwable) { }
+                _message.value = if (deviceOnly) "Starting (this device only)" else "Proxy on (HTTP $HTTP_PORT, SOCKS $SOCKS_PORT)"
                 try { XrayService.start() } catch (e: Throwable) { appendLog("Background notification: ${e.javaClass.simpleName}") }
                 startWatcher()
             }
@@ -686,14 +691,14 @@ object XrayController {
                 fun restarts() = try { File(dir, "restarts").takeIf { it.exists() }?.readLines()?.size ?: 0 } catch (_: Throwable) { 0 }
                 var seenRestarts = restarts()
                 while (_running.value) {
-                    Thread.sleep(3000)
+                    Thread.sleep(2500)
                     tick++
                     val rs = restarts()
                     if (rs > seenRestarts) {
                         appendLog("Xray stopped by itself and was restarted automatically (restart $rs). ${logExcerpt("xray.log")}")
                         seenRestarts = rs
                     }
-                    if (tick % 10 == 0 && !blockOnFail) {
+                    if (tick % 12 == 0 && !blockOnFail) {
                         val st = try { File(dir, "state").readText().trim() } catch (_: Throwable) { "" }
                         if (st == "waiting" || st == "running") {
                             val bad = PhoneVpn.serverCheck(CHECK_PORT)
@@ -713,7 +718,7 @@ object XrayController {
                             } else if (bad != waitReason) { waitReason = bad; refresh() }
                         }
                     }
-                    if (keepHealthy && tick % 5 == 0 && try { File(dir, "state").readText().trim() } catch (_: Throwable) { "" } == "proxy") {
+                    if (keepHealthy && tick % 4 == 0 && try { File(dir, "state").readText().trim() } catch (_: Throwable) { "" } == "proxy") {
                         if (!networkUp()) {
                             if (!paused) { paused = true; appendLog("Health: no network, checks paused until it is back") }
                             healthFails = 0
@@ -890,6 +895,7 @@ object XrayController {
             }
         }
         refresh()
+        try { be.mygod.vpnhotspot.limits.LimitsEnforcer.ensureRunning() } catch (_: Throwable) { }
     }
 
     /** Test through the root engine; retries once when the engine was not listening yet. */

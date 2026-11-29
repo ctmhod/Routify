@@ -67,21 +67,30 @@ fun VpnDnsRow() {
 fun VpnCoverageRow() {
     var phone by remember { mutableStateOf(XrayController.phoneVpn) }
     var sel by remember { mutableStateOf(false) }
-    val names = listOf("Other devices only", "This device and other devices")
+    val names = listOf("This device only", "Other devices only", "This device and other devices")
+    var devOnly by remember { mutableStateOf(XrayController.deviceOnly) }
+    val cur = if (devOnly) 0 else if (phone) 2 else 1
     PreferenceRow(
         icon = R.drawable.ic_route,
         title = "What Connect covers",
-        summary = names[if (phone) 1 else 0] + ". Applies next time you connect.",
+        summary = names[cur] + ". Applies next time you connect.",
         onClick = { sel = true },
     )
     if (sel) PreferenceSelectionSheet(
         title = "What Connect covers",
-        entryCount = 2,
-        selectedIndex = if (phone) 1 else 0,
+        entryCount = 3,
+        selectedIndex = cur,
         entryLabel = names::get,
-        entrySummary = { if (it == 1) AnnotatedString("Also puts this phone or tablet on the VPN, like a normal VPN app. Android asks for permission the first time.") else null },
+        entrySummary = { when (it) {
+            0 -> AnnotatedString("Only this phone or tablet uses the VPN, like a normal VPN app. Nothing is shared. Android asks for permission the first time.")
+            2 -> AnnotatedString("Also puts this phone or tablet on the VPN, like a normal VPN app. Android asks for permission the first time.")
+            else -> null
+        } },
         onDismissRequest = { sel = false },
-        onSelect = { XrayController.phoneVpn = it == 1; phone = it == 1 },
+        onSelect = {
+            XrayController.deviceOnly = it == 0; devOnly = it == 0
+            XrayController.phoneVpn = it != 1; phone = it != 1
+        },
     )
 }
 
@@ -171,7 +180,7 @@ fun VpnHealthRow() {
     PreferenceSwitchRow(
         icon = R.drawable.ic_route,
         title = "Keep the connection healthy",
-        summary = "Checks the server every 15 seconds and reconnects if it stalls. Keeps Wi-Fi awake while connected and pauses checks when there is no network.",
+        summary = "Checks the server every 10 seconds and reconnects if it stalls. Keeps Wi-Fi awake while connected and pauses checks when there is no network.",
         checked = on,
         onCheckedChange = { XrayController.keepHealthy = it; on = it },
     )

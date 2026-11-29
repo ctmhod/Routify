@@ -1,0 +1,327 @@
+name: Release v0.3.46
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "ndk;29.0.14206865"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+
+      - name: Install Android Rust targets
+        run: rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+
+      - name: Apply the phone VPN change
+        run: |
+          base64 -d > /tmp/phonevpn.diff <<'B64_EOF'
+          ZGlmZiAtLWdpdCBhL21vYmlsZS9idWlsZC5ncmFkbGUua3RzIGIvbW9iaWxlL2J1aWxkLmdyYWRsZS5rdHMKaW5kZXggMzYzYThm
+          Ni4uZWE4ZTU0YiAxMDA2NDQKLS0tIGEvbW9iaWxlL2J1aWxkLmdyYWRsZS5rdHMKKysrIGIvbW9iaWxlL2J1aWxkLmdyYWRsZS5r
+          dHMKQEAgLTIyOCw4ICsyMjgsOCBAQCBhbmRyb2lkIHsKICAgICAgICAgYXBwbGljYXRpb25JZCA9ICJhcHAucm91dGlmeSIKICAg
+          ICAgICAgbWluU2RrID0gMjkKICAgICAgICAgdGFyZ2V0U2RrID0gMzcKLSAgICAgICAgdmVyc2lvbkNvZGUgPSAzNDUwMAotICAg
+          ICAgICB2ZXJzaW9uTmFtZSA9ICIwLjMuNDUiCisgICAgICAgIHZlcnNpb25Db2RlID0gMzQ2MDAKKyAgICAgICAgdmVyc2lvbk5h
+          bWUgPSAiMC4zLjQ2IgogICAgICAgICB0ZXN0SW5zdHJ1bWVudGF0aW9uUnVubmVyID0gImFuZHJvaWR4LnRlc3QucnVubmVyLkFu
+          ZHJvaWRKVW5pdFJ1bm5lciIKICAgICB9CiAgICAgc3BsaXRzIHsKZGlmZiAtLWdpdCBhL21vYmlsZS9zcmMvbWFpbi9qYXZhL2Jl
+          L215Z29kL3ZwbmhvdHNwb3QvUmVwZWF0ZXJTZXJ2aWNlLmt0IGIvbW9iaWxlL3NyYy9tYWluL2phdmEvYmUvbXlnb2QvdnBuaG90
+          c3BvdC9SZXBlYXRlclNlcnZpY2Uua3QKaW5kZXggYWM0N2QwYS4uOThlNmNiNyAxMDA2NDQKLS0tIGEvbW9iaWxlL3NyYy9tYWlu
+          L2phdmEvYmUvbXlnb2QvdnBuaG90c3BvdC9SZXBlYXRlclNlcnZpY2Uua3QKKysrIGIvbW9iaWxlL3NyYy9tYWluL2phdmEvYmUv
+          bXlnb2QvdnBuaG90c3BvdC9SZXBlYXRlclNlcnZpY2Uua3QKQEAgLTMyOCw2ICszMjgsOCBAQCBjbGFzcyBSZXBlYXRlclNlcnZp
+          Y2UgOiBTZXJ2aWNlKCksIENvcm91dGluZVNjb3BlIHsKIAogICAgIHByaXZhdGUgZnVuIHVwZGF0ZUdyb3VwKHZhbHVlOiBXaWZp
+          UDJwR3JvdXA/KSB7CiAgICAgICAgIGlmICh2YWx1ZSAhPSBudWxsKSB1cE9uY2UgPSB0cnVlCisgICAgICAgIGlmICgoZ3JvdXAu
+          dmFsdWUgPT0gbnVsbCkgIT0gKHZhbHVlID09IG51bGwpKSBiZS5teWdvZC52cG5ob3RzcG90LnV0aWwuQXBwTG9nLmFkZCgicmVw
+          ZWF0ZXIiLAorICAgICAgICAgICAgaWYgKHZhbHVlICE9IG51bGwpICJHcm91cCBpcyB1cCBvbiAke3ZhbHVlLmBpbnRlcmZhY2Vg
+          fSIgZWxzZSAiR3JvdXAgaXMgZG93biIpCiAgICAgICAgIGdyb3VwLnZhbHVlID0gdmFsdWUKICAgICAgICAgdmFsdWU/LmNsaWVu
+          dExpc3Q/LmxldCB7IHRpbWVvdXRNb25pdG9yPy5vbkNsaWVudHNDaGFuZ2VkKGl0LmlzRW1wdHkoKSkgfQogICAgIH0KZGlmZiAt
+          LWdpdCBhL21vYmlsZS9zcmMvbWFpbi9qYXZhL2JlL215Z29kL3ZwbmhvdHNwb3QvU2VydmljZU5vdGlmaWNhdGlvbi5rdCBiL21v
+          YmlsZS9zcmMvbWFpbi9qYXZhL2JlL215Z29kL3ZwbmhvdHNwb3QvU2VydmljZU5vdGlmaWNhdGlvbi5rdAppbmRleCA0NTlmYTRi
+          Li44MzY2ZjBhIDEwMDY0NAotLS0gYS9tb2JpbGUvc3JjL21haW4vamF2YS9iZS9teWdvZC92cG5ob3RzcG90L1NlcnZpY2VOb3Rp
+          ZmljYXRpb24ua3QKKysrIGIvbW9iaWxlL3NyYy9tYWluL2phdmEvYmUvbXlnb2QvdnBuaG90c3BvdC9TZXJ2aWNlTm90aWZpY2F0
+          aW9uLmt0CkBAIC0yOSw3ICsyOSw3IEBAIG9iamVjdCBTZXJ2aWNlTm90aWZpY2F0aW9uIHsKICAgICAgICAgICAgIHNldENhdGVn
+          b3J5KE5vdGlmaWNhdGlvbi5DQVRFR09SWV9TRVJWSUNFKQogICAgICAgICAgICAgc2V0Q29sb3IoY29udGV4dC5yZXNvdXJjZXMu
+          Z2V0Q29sb3IoUi5jb2xvci5jb2xvclByaW1hcnksIGNvbnRleHQudGhlbWUpKQogICAgICAgICAgICAgc2V0Q29udGVudFRpdGxl
+          KGNvbnRleHQuZ2V0VGV4dChSLnN0cmluZy5ub3RpZmljYXRpb25fdGV0aGVyaW5nX3RpdGxlKSkKLSAgICAgICAgICAgIHNldFNt
+          YWxsSWNvbihSLmRyYXdhYmxlLmljX3F1aWNrX3NldHRpbmdzX3RpbGVfb24pCisgICAgICAgICAgICBzZXRTbWFsbEljb24oUi5k
+          cmF3YWJsZS5pY19yb3V0ZSkKICAgICAgICAgICAgIHNldENvbnRlbnRJbnRlbnQoUGVuZGluZ0ludGVudC5nZXRBY3Rpdml0eShj
+          b250ZXh0LCAwLAogICAgICAgICAgICAgICAgIEludGVudChjb250ZXh0LCBNYWluQWN0aXZpdHk6OmNsYXNzLmphdmEpLnNldFBh
+          Y2thZ2UoY29udGV4dC5wYWNrYWdlTmFtZSksCiAgICAgICAgICAgICAgICAgUGVuZGluZ0ludGVudC5GTEFHX1VQREFURV9DVVJS
+          RU5UIG9yIFBlbmRpbmdJbnRlbnQuRkxBR19JTU1VVEFCTEUpKQpkaWZmIC0tZ2l0IGEvbW9iaWxlL3NyYy9tYWluL2phdmEvYmUv
+          bXlnb2QvdnBuaG90c3BvdC9tYW5hZ2UvVGV0aGVyaW5nVGlsZVNlcnZpY2Uua3QgYi9tb2JpbGUvc3JjL21haW4vamF2YS9iZS9t
+          eWdvZC92cG5ob3RzcG90L21hbmFnZS9UZXRoZXJpbmdUaWxlU2VydmljZS5rdAppbmRleCBiOGVlZjM1Li42NmY2YjliIDEwMDY0
+          NAotLS0gYS9tb2JpbGUvc3JjL21haW4vamF2YS9iZS9teWdvZC92cG5ob3RzcG90L21hbmFnZS9UZXRoZXJpbmdUaWxlU2Vydmlj
+          ZS5rdAorKysgYi9tb2JpbGUvc3JjL21haW4vamF2YS9iZS9teWdvZC92cG5ob3RzcG90L21hbmFnZS9UZXRoZXJpbmdUaWxlU2Vy
+          dmljZS5rdApAQCAtMjgsNyArMjgsNyBAQCBpbXBvcnQgdGltYmVyLmxvZy5UaW1iZXIKIAogc2VhbGVkIGNsYXNzIFRldGhlcmlu
+          Z1RpbGVTZXJ2aWNlIDogTmV0bGlua05laWdoYm91ck1vbml0b3JpbmdUaWxlU2VydmljZSgpIHsKICAgICBwcm90ZWN0ZWQgdmFs
+          IHRpbGVPZmYgYnkgbGF6eSB7IEljb24uY3JlYXRlV2l0aFJlc291cmNlKGFwcGxpY2F0aW9uLCBpY29uKSB9Ci0gICAgcHJvdGVj
+          dGVkIHZhbCB0aWxlT24gYnkgbGF6eSB7IEljb24uY3JlYXRlV2l0aFJlc291cmNlKGFwcGxpY2F0aW9uLCBSLmRyYXdhYmxlLmlj
+          X3F1aWNrX3NldHRpbmdzX3RpbGVfb24pIH0KKyAgICBwcm90ZWN0ZWQgdmFsIHRpbGVPbiBieSBsYXp5IHsgSWNvbi5jcmVhdGVX
+          aXRoUmVzb3VyY2UoYXBwbGljYXRpb24sIFIuZHJhd2FibGUuaWNfcm91dGUpIH0KIAogICAgIHByb3RlY3RlZCBhYnN0cmFjdCB2
+          YWwgbGFiZWxTdHJpbmc6IEludAogICAgIHByb3RlY3RlZCBhYnN0cmFjdCB2YWwgdGV0aGVyVHlwZTogVGV0aGVyVHlwZQpkaWZm
+          IC0tZ2l0IGEvbW9iaWxlL3NyYy9tYWluL2phdmEvYmUvbXlnb2QvdnBuaG90c3BvdC91aS9TZXR0aW5nc1NjcmVlbi5rdCBiL21v
+          YmlsZS9zcmMvbWFpbi9qYXZhL2JlL215Z29kL3ZwbmhvdHNwb3QvdWkvU2V0dGluZ3NTY3JlZW4ua3QKaW5kZXggMTYyMDcwYy4u
+          NmVjNWQzMiAxMDA2NDQKLS0tIGEvbW9iaWxlL3NyYy9tYWluL2phdmEvYmUvbXlnb2QvdnBuaG90c3BvdC91aS9TZXR0aW5nc1Nj
+          cmVlbi5rdAorKysgYi9tb2JpbGUvc3JjL21haW4vamF2YS9iZS9teWdvZC92cG5ob3RzcG90L3VpL1NldHRpbmdzU2NyZWVuLmt0
+          CkBAIC0xNjUsNyArMTY1LDYgQEAgcm93KCJyb3V0aWZ5X3Zwbl9jb3ZlciIpIHsgVnBuQ292ZXJhZ2VSb3coKSB9CiByb3coInJv
+          dXRpZnlfdnBuX2ZhaWwiKSB7IFZwbkZhaWxSb3coKSB9CiAgICAgICAgIHJvdygicm91dGlmeV92cG5faGVhbHRoIikgeyBWcG5I
+          ZWFsdGhSb3coKSB9CiAgICAgICAgIHJvdygicm91dGlmeV92cG5fYm9vdCIpIHsgVnBuQm9vdFJvdygpIH0KLSAgICAgICAgcm93
+          KCJyb3V0aWZ5X3Zwbl90ZXN0IikgeyBWcG5UZXN0Um93KCkgfQogcm93KCJyb3V0aWZ5X3Zwbl9kbnMiKSB7IFZwbkRuc1Jvdygp
+          IH0KIHJvdygicm91dGlmeV9pbnNlY3VyZSIpIHsgSW5zZWN1cmVSb3coKSB9CiByb3coInJvdXRpZnlfdnBuX2xvZyIpIHsgVnBu
+          TG9nUm93KCkgfQpkaWZmIC0tZ2l0IGEvbW9iaWxlL3NyYy9tYWluL2phdmEvYmUvbXlnb2QvdnBuaG90c3BvdC91aS9UZXRoZXJp
+          bmdTY3JlZW4ua3QgYi9tb2JpbGUvc3JjL21haW4vamF2YS9iZS9teWdvZC92cG5ob3RzcG90L3VpL1RldGhlcmluZ1NjcmVlbi5r
+          dAppbmRleCBiOWMwYjc1Li5hYzFmN2ZiIDEwMDY0NAotLS0gYS9tb2JpbGUvc3JjL21haW4vamF2YS9iZS9teWdvZC92cG5ob3Rz
+          cG90L3VpL1RldGhlcmluZ1NjcmVlbi5rdAorKysgYi9tb2JpbGUvc3JjL21haW4vamF2YS9iZS9teWdvZC92cG5ob3RzcG90L3Vp
+          L1RldGhlcmluZ1NjcmVlbi5rdApAQCAtMjY5LDcgKzI2OSwxMCBAQCBmdW4gVGV0aGVyaW5nU2NyZWVuKAogICAgICAgICAgICAg
+          ICAgICAgICAgICAgICAgIGljb24gPSBSLmRyYXdhYmxlLmljX3JvdXRlciwKICAgICAgICAgICAgICAgICAgICAgICAgICAgICB0
+          aXRsZSA9IHN0cmluZ1Jlc291cmNlKFIuc3RyaW5nLnRpdGxlX3JlcGVhdGVyKSwKICAgICAgICAgICAgICAgICAgICAgICAgICAg
+          ICBzdW1tYXJ5ID0gaWYgKGFjdGl2ZSAmJiByZXBlYXRlckdyb3VwID09IG51bGwpIHsKLSAgICAgICAgICAgICAgICAgICAgICAg
+          ICAgICAgICAgQW5ub3RhdGVkU3RyaW5nKCJTdGFydGluZyB0aGUgZ3JvdXAuLi4gSXQgaXMgY3JlYXRlZCBhZ2FpbiBieSBpdHNl
+          bGYgaWYgaXQgZHJvcHMuIikKKyAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgLy8gVGhlIGdyb3VwIGRldGFpbHMgY2Fu
+          IGFycml2ZSBsYXRlLiBJZiBBbmRyb2lkIGFscmVhZHkgbGlzdHMgdGhlIFdpLUZpIERpcmVjdCBpbnRlcmZhY2UgYXMgYSBob3Rz
+          cG90LCBzYXkgaXQgaXMgcnVubmluZy4KKyAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgdmFsIHAycCA9IHRldGhlclN0
+          YXRlcy5sb2NhbE9ubHkuZmlyc3RPck51bGwgeyBpdC5zdGFydHNXaXRoKCJwMnAiKSB9CisgICAgICAgICAgICAgICAgICAgICAg
+          ICAgICAgICAgIEFubm90YXRlZFN0cmluZyhpZiAocDJwICE9IG51bGwpICJSdW5uaW5nIG9uICRwMnAuIFdhaXRpbmcgZm9yIHRo
+          ZSBjb25uZWN0aW9uIGRldGFpbHMuIiBlbHNlCisgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAiU3RhcnRpbmcg
+          dGhlIGdyb3VwLi4uIEl0IGlzIGNyZWF0ZWQgYWdhaW4gYnkgaXRzZWxmIGlmIGl0IGRyb3BzLiIpCiAgICAgICAgICAgICAgICAg
+          ICAgICAgICAgICAgfSBlbHNlIHJlcGVhdGVyU3VtbWFyeShjb250ZXh0LCByZXBlYXRlckdyb3VwLCBpZmFjZUxvb2t1cCwgbGlu
+          a1N0eWxlcyksCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgY2hlY2tlZCA9IGFjdGl2ZSwKICAgICAgICAgICAgICAgICAg
+          ICAgICAgICAgICBvbkNsaWNrID0gb25Db25maWd1cmVSZXBlYXRlciwKZGlmZiAtLWdpdCBhL21vYmlsZS9zcmMvbWFpbi9qYXZh
+          L2JlL215Z29kL3ZwbmhvdHNwb3QvdWkvVnBuU2V0dGluZ3Mua3QgYi9tb2JpbGUvc3JjL21haW4vamF2YS9iZS9teWdvZC92cG5o
+          b3RzcG90L3VpL1ZwblNldHRpbmdzLmt0CmluZGV4IGM0YmZiNTQuLjE0MGRkYTYgMTAwNjQ0Ci0tLSBhL21vYmlsZS9zcmMvbWFp
+          bi9qYXZhL2JlL215Z29kL3ZwbmhvdHNwb3QvdWkvVnBuU2V0dGluZ3Mua3QKKysrIGIvbW9iaWxlL3NyYy9tYWluL2phdmEvYmUv
+          bXlnb2QvdnBuaG90c3BvdC91aS9WcG5TZXR0aW5ncy5rdApAQCAtMTM0LDYgKzEzNCw4IEBAIGZ1biBFcnJvckxvZ1JvdygpIHsK
+          ICAgICB2YWwgY29udGV4dCA9IExvY2FsQ29udGV4dC5jdXJyZW50CiAgICAgdmFyIG9wZW4gYnkgcmVtZW1iZXIgeyBtdXRhYmxl
+          U3RhdGVPZihmYWxzZSkgfQogICAgIHZhciB0ZXh0IGJ5IHJlbWVtYmVyIHsgbXV0YWJsZVN0YXRlT2YoIiIpIH0KKyAgICB2YXIg
+          dGVzdCBieSByZW1lbWJlciB7IG11dGFibGVTdGF0ZU9mKGZhbHNlKSB9CisgICAgVnBuVGVzdERpYWxvZyh0ZXN0KSB7IHRlc3Qg
+          PSBmYWxzZSB9CiAgICAgUHJlZmVyZW5jZVJvdygKICAgICAgICAgaWNvbiA9IFIuZHJhd2FibGUuaWNfYnVnX3JlcG9ydCwKICAg
+          ICAgICAgdGl0bGUgPSAiRXJyb3IgbG9nIiwKQEAgLTE1NSw2ICsxNTcsNyBAQCBmdW4gRXJyb3JMb2dSb3coKSB7CiAgICAgICAg
+          ICAgICAgICAgICAgIGNtLnNldFByaW1hcnlDbGlwKENsaXBEYXRhLm5ld1BsYWluVGV4dCgiUm91dGlmeSBsb2ciLCB0ZXh0KSkK
+          ICAgICAgICAgICAgICAgICB9KSB7IFRleHQoIkNvcHkiKSB9CiAgICAgICAgICAgICAgICAgVGV4dEJ1dHRvbihvbkNsaWNrID0g
+          eyBBcHBMb2cuY2xlYXIoKTsgdGV4dCA9ICIiIH0pIHsgVGV4dCgiQ2xlYXIiKSB9CisgICAgICAgICAgICAgICAgVGV4dEJ1dHRv
+          bihvbkNsaWNrID0geyBvcGVuID0gZmFsc2U7IHRlc3QgPSB0cnVlIH0pIHsgVGV4dCgiQ29ubmVjdGlvbiB0ZXN0IChhZHZhbmNl
+          ZCkiKSB9CiAgICAgICAgICAgICB9CiAgICAgICAgIH0sCiAgICAgICAgIGRpc21pc3NCdXR0b24gPSB7IFRleHRCdXR0b24ob25D
+          bGljayA9IHsgb3BlbiA9IGZhbHNlIH0pIHsgVGV4dCgiQ2xvc2UiKSB9IH0sCkBAIC0xODcsMjEgKzE5MCwxNCBAQCBmdW4gVnBu
+          Qm9vdFJvdygpIHsKIH0KIAogQENvbXBvc2FibGUKLWZ1biBWcG5UZXN0Um93KCkgeworZnVuIFZwblRlc3REaWFsb2coc2hvdzog
+          Qm9vbGVhbiwgb25DbG9zZTogKCkgLT4gVW5pdCkgewogICAgIHZhbCBjb250ZXh0ID0gTG9jYWxDb250ZXh0LmN1cnJlbnQKICAg
+          ICB2YWwgc2NvcGUgPSByZW1lbWJlckNvcm91dGluZVNjb3BlKCkKLSAgICB2YXIgb3BlbiBieSByZW1lbWJlciB7IG11dGFibGVT
+          dGF0ZU9mKGZhbHNlKSB9CiAgICAgdmFyIHJ1bm5pbmcgYnkgcmVtZW1iZXIgeyBtdXRhYmxlU3RhdGVPZihmYWxzZSkgfQogICAg
+          IHZhciByZXN1bHRzIGJ5IHJlbWVtYmVyIHsgbXV0YWJsZVN0YXRlT2Y8TGlzdDxYcmF5Q29udHJvbGxlci5UZXN0UmVzdWx0Pj4o
+          ZW1wdHlMaXN0KCkpIH0KICAgICB2YWwgbGluZXMgPSByZW1lbWJlciB7IG11dGFibGVTdGF0ZUxpc3RPZjxTdHJpbmc+KCkgfQot
+          ICAgIFByZWZlcmVuY2VSb3coCi0gICAgICAgIGljb24gPSBSLmRyYXdhYmxlLmljX3JvdXRlLAotICAgICAgICB0aXRsZSA9ICJD
+          b25uZWN0aW9uIHRlc3QiLAotICAgICAgICBzdW1tYXJ5ID0gIkNoZWNrcyB0aGUgc2VsZWN0ZWQgc2VydmVyIHN0ZXAgYnkgc3Rl
+          cCBhbmQgdHJpZXMgb3RoZXIgbXVsdGlwbGV4aW5nLCBBTFBOIGFuZCBmaW5nZXJwcmludCBzZXR0aW5ncyB0byBmaW5kIG9uZSB0
+          aGF0IHdvcmtzLiBOb3RoaW5nIGNoYW5nZXMgdW5sZXNzIHlvdSB0YXAgVXNlIHRoaXMgc2V0dGluZy4iLAotICAgICAgICBvbkNs
+          aWNrID0geyBvcGVuID0gdHJ1ZSB9LAotICAgICkKLSAgICBpZiAob3BlbikgQWxlcnREaWFsb2coCi0gICAgICAgIG9uRGlzbWlz
+          c1JlcXVlc3QgPSB7IGlmICghcnVubmluZykgb3BlbiA9IGZhbHNlIH0sCisgICAgaWYgKHNob3cpIEFsZXJ0RGlhbG9nKAorICAg
+          ICAgICBvbkRpc21pc3NSZXF1ZXN0ID0geyBpZiAoIXJ1bm5pbmcpIG9uQ2xvc2UoKSB9LAogICAgICAgICB0aXRsZSA9IHsgVGV4
+          dCgiQ29ubmVjdGlvbiB0ZXN0IikgfSwKICAgICAgICAgdGV4dCA9IHsKICAgICAgICAgICAgIENvbHVtbihNb2RpZmllci52ZXJ0
+          aWNhbFNjcm9sbChyZW1lbWJlclNjcm9sbFN0YXRlKCkpKSB7CkBAIC0yNDMsNyArMjM5LDcgQEAgZnVuIFZwblRlc3RSb3coKSB7
+          CiAgICAgICAgICAgICAgICAgICAgIChjb250ZXh0LmdldFN5c3RlbVNlcnZpY2UoQ29udGV4dC5DTElQQk9BUkRfU0VSVklDRSkg
+          YXMgQ2xpcGJvYXJkTWFuYWdlcikKICAgICAgICAgICAgICAgICAgICAgICAgIC5zZXRQcmltYXJ5Q2xpcChDbGlwRGF0YS5uZXdQ
+          bGFpblRleHQoIlJvdXRpZnkgdGVzdCIsIGxpbmVzLmpvaW5Ub1N0cmluZygiXG4iKSkpCiAgICAgICAgICAgICAgICAgfSkgeyBU
+          ZXh0KCJDb3B5IikgfQotICAgICAgICAgICAgICAgIFRleHRCdXR0b24oZW5hYmxlZCA9ICFydW5uaW5nLCBvbkNsaWNrID0geyBv
+          cGVuID0gZmFsc2UgfSkgeyBUZXh0KCJDbG9zZSIpIH0KKyAgICAgICAgICAgICAgICBUZXh0QnV0dG9uKGVuYWJsZWQgPSAhcnVu
+          bmluZywgb25DbGljayA9IHsgb25DbG9zZSgpIH0pIHsgVGV4dCgiQ2xvc2UiKSB9CiAgICAgICAgICAgICB9CiAgICAgICAgIH0s
+          CiAgICAgKQo=
+          B64_EOF
+          git apply --whitespace=nowarn /tmp/phonevpn.diff
+
+          git status --short
+          sed -i 's/versionName = ".*"/versionName = "0.3.46"/; s/versionCode = [0-9]*/versionCode = 34600/' mobile/build.gradle.kts
+          grep -n versionName mobile/build.gradle.kts
+
+
+      - name: Add README screenshots from the QA run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p docs/screenshots; rm -f docs/screenshots/*.png
+          gh run download 46178206023 --repo ctmhod/Routify -n readme-screens -D docs/screenshots
+          ls -l docs/screenshots
+          python3 - <<'PYEOF'
+          import os,re
+          fs=sorted(f for f in os.listdir("docs/screenshots") if f.endswith(".png"))
+          rows=[]
+          for f in fs:
+              t=re.sub(r"^\d+-","",f[:-4]).replace("-"," ")
+              rows.append('<img src="docs/screenshots/%s" alt="%s" width="240">'%(f,t))
+          g="\n".join(rows)
+          s=open("README.md").read()
+          a=s.index("<!-- screenshots:start -->")+len("<!-- screenshots:start -->"); b=s.index("<!-- screenshots:end -->")
+          open("README.md","w").write(s[:a]+"\n"+g+"\n"+s[b:])
+          PYEOF
+
+      - name: Commit and push source
+        run: |
+          git add -A
+          git -c user.name="ctmhod" -c user.email="290202009+ctmhod@users.noreply.github.com" commit -q -m "Move Connection test under Error log (v0.3.46)"
+          git pull --rebase origin main || true
+          git push origin HEAD:main
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+
+      - name: Build Xray-core (unmodified, MPL 2.0)
+        run: |
+          TAG=v26.11.9
+          git clone --depth 1 --branch $TAG https://github.com/XTLS/Xray-core /tmp/xray
+          cd /tmp/xray
+          for spec in arm64-v8a:arm64: armeabi-v7a:arm:7 x86_64:amd64: x86:386:; do
+            abi=${spec%%:*}; rest=${spec#*:}; arch=${rest%%:*}; arm=${rest#*:}
+            mkdir -p $GITHUB_WORKSPACE/mobile/src/main/jniLibs/$abi
+            CGO_ENABLED=0 GOOS=linux GOARCH=$arch GOARM=$arm go build -trimpath -ldflags "-s -w -buildid=" -o /tmp/xray-$abi ./main
+            cp /tmp/xray-$abi $GITHUB_WORKSPACE/mobile/src/main/jniLibs/$abi/libxray.so
+          done
+          cp /tmp/xray-x86_64 $GITHUB_WORKSPACE/xray-x86_64
+          cd $GITHUB_WORKSPACE
+          sed -i 's|^    packaging.resources.excludes += listOf(|    packaging.jniLibs.useLegacyPackaging = true\n    packaging.resources.excludes += listOf(|' mobile/build.gradle.kts
+          grep -n "useLegacyPackaging" mobile/build.gradle.kts
+
+      - name: Build hev-socks5-tunnel (MIT) for all four ABIs
+        run: |
+          mkdir -p /tmp/hevb
+          git clone --recursive https://github.com/heiher/hev-socks5-tunnel /tmp/hevb/jni
+          cd /tmp/hevb/jni && git checkout -q d8a32b2 && git submodule update --init --recursive && cd /tmp/hevb
+          $ANDROID_NDK_HOME/ndk-build NDK_PROJECT_PATH=/tmp/hevb APP_BUILD_SCRIPT=/tmp/hevb/jni/Android.mk NDK_APPLICATION_MK=/tmp/hevb/jni/Application.mk -j4
+          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+            mkdir -p $GITHUB_WORKSPACE/mobile/src/main/jniLibs/$abi
+            cp /tmp/hevb/libs/$abi/libhev-socks5-tunnel.so $GITHUB_WORKSPACE/mobile/src/main/jniLibs/$abi/
+          done
+          ls -l $GITHUB_WORKSPACE/mobile/src/main/jniLibs/*/
+      - name: Set up release signing
+        env:
+          KS_B64: ${{ secrets.ROUTIFY_KEYSTORE_B64 }}
+        run: |
+          test -n "$KS_B64"
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/routify-release.p12"
+          cat > /tmp/sign.py <<'PY_EOF'
+          p='mobile/build.gradle.kts'
+          t=open(p).read()
+          blk = """    signingConfigs {
+                  create("routify") {
+                      val ksPath = System.getenv("ROUTIFY_KEYSTORE_PATH")
+                      if (ksPath != null) {
+                          storeFile = file(ksPath)
+                          storePassword = System.getenv("ROUTIFY_KEY_PASSWORD")
+                          keyAlias = "routify"
+                          keyPassword = System.getenv("ROUTIFY_KEY_PASSWORD")
+                          enableV1Signing = true
+                          enableV2Signing = true
+                          enableV3Signing = true
+                      }
+                  }
+              }
+          """
+          if 'create("routify")' not in t:
+              t=t.replace("    buildTypes {", blk+"    buildTypes {",1)
+              t=t.replace('signingConfig = signingConfigs.getByName("debug")','signingConfig = if (System.getenv("ROUTIFY_KEYSTORE_PATH") != null) signingConfigs.getByName("routify") else signingConfigs.getByName("debug")')
+          open(p,'w').write(t)
+          PY_EOF
+          python3 /tmp/sign.py
+          grep -n 'routify' mobile/build.gradle.kts | head
+      - name: Build release APKs
+        env:
+          ROUTIFY_KEYSTORE_PATH: ${{ runner.temp }}/routify-release.p12
+          ROUTIFY_KEY_PASSWORD: ${{ secrets.ROUTIFY_KEY_PASSWORD }}
+        run: ./gradlew assembleRelease --no-daemon --stacktrace -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
+
+      - name: Collect APKs
+        env:
+          ROUTIFY_KEYSTORE_PATH: ${{ runner.temp }}/routify-release.p12
+          ROUTIFY_KEY_PASSWORD: ${{ secrets.ROUTIFY_KEY_PASSWORD }}
+        run: |
+          mkdir out
+          for f in mobile/build/outputs/apk/release/*.apk; do
+            case "$f" in
+              *universal*) cp "$f" out/Routify-v0.3.46-0-universal.apk ;;
+              *arm64-v8a*) cp "$f" out/Routify-v0.3.46-arm64-v8a.apk ;;
+              *armeabi-v7a*) cp "$f" out/Routify-v0.3.46-armeabi-v7a.apk ;;
+              *x86_64*) cp "$f" out/Routify-v0.3.46-x86_64.apk ;;
+              *x86*) cp "$f" out/Routify-v0.3.46-x86.apk ;;
+            esac
+          done
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          U=out/Routify-v0.3.46-0-universal.apk
+          zip -q -d $U 'lib/x86/*' 'lib/x86_64/*' 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/MANIFEST.MF'
+          $BT/zipalign -p -f 4 $U /tmp/u-aligned.apk
+          $BT/apksigner sign --ks "$ROUTIFY_KEYSTORE_PATH" --ks-pass env:ROUTIFY_KEY_PASSWORD --key-pass env:ROUTIFY_KEY_PASSWORD --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --out $U /tmp/u-aligned.apk
+          $BT/apksigner verify --print-certs $U | head -3
+          for f in out/*.apk; do
+            n=$(unzip -p "$f" 'classes*.dex' | grep -ac 'You are on the latest version')
+            echo "$f has new setting string: $n"; test "$n" -ge 1
+            unzip -l "$f" | grep -c 'libhev-socks5-tunnel' || true
+          done
+          ls -l out
+          for n in 0-universal arm64-v8a armeabi-v7a x86 x86_64; do test -f out/Routify-v0.3.46-$n.apk; done
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: apk
+          path: out
+
+      - name: Publish v0.3.46
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          A=$(du -h out/Routify-v0.3.46-arm64-v8a.apk | cut -f1)
+          V=$(du -h out/Routify-v0.3.46-armeabi-v7a.apk | cut -f1)
+          X=$(du -h out/Routify-v0.3.46-x86.apk | cut -f1)
+          Y=$(du -h out/Routify-v0.3.46-x86_64.apk | cut -f1)
+          U=$(du -h out/Routify-v0.3.46-0-universal.apk | cut -f1)
+          cat > notes.md <<NOTES
+          Routify v0.3.46
+
+          Which file to download:
+          - Routify-v0.3.46-0-universal.apk ($U): main option. One file with the ARM types (arm64-v8a and armeabi-v7a). Works on almost every phone and tablet. Not for x86 devices.
+          - Routify-v0.3.46-arm64-v8a.apk ($A): smaller, for most modern phones (64-bit ARM).
+          - Routify-v0.3.46-armeabi-v7a.apk ($V): smaller, for older 32-bit ARM phones.
+          - Routify-v0.3.46-x86_64.apk ($Y): 64-bit x86 devices and emulators.
+          - Routify-v0.3.46-x86.apk ($X): 32-bit x86 devices and emulators.
+          Not sure which one? Use the universal file.
+
+          New in this version:
+          - The Connection test is no longer in the main settings list. It is under Settings > Error log > Connection test (advanced). Connect already picks a working setting by itself.
+          - Includes v0.3.45 (default ALPN http/1.1 for WebSocket, fastest-setting fix, repeater keeps its saved name) and everything before it.
+          - README screenshots refreshed from this version.
+          - Needs Android 10 or newer (not the Galaxy Tab A6, which stops at Android 8.1).
+          - If Android says "App not installed", uninstall the older Routify first (for all users), then install this file.
+
+          Known limits (honest):
+          - Tested on an Android 11 emulator, proxy mode: VPN on, device restarted without opening Routify, the VPN came back and carried traffic; after Disconnect a restart leaves it off; an app update brings it back. Not tested: root mode, the Wi-Fi Direct repeater, this device's own VPN at boot, a real phone or tablet, the real vpnjantit server.
+          - The device VPN carries TCP, UDP and DNS. IPv6 and local network addresses are not sent through the VPN.
+          - Credits and third-party licenses are in the NOTICE file.
+          - Signed with the permanent Routify key. Later updates install over this one.
+          NOTES
+          sed -i 's/^ *//' notes.md
+          gh release create v0.3.46 out/Routify-v0.3.46-0-universal.apk out/Routify-v0.3.46-arm64-v8a.apk out/Routify-v0.3.46-armeabi-v7a.apk out/Routify-v0.3.46-x86_64.apk out/Routify-v0.3.46-x86.apk --target main --latest --title "Routify v0.3.46" --notes-file notes.md
+          gh release view v0.3.46 --json assets --jq '.assets[] | [.name, .size] | @tsv'

@@ -134,6 +134,67 @@ fun SettingsList(
     )
 }
 
+class CompactSettingsScope {
+    val children = ArrayList<@Composable ColumnScope.() -> Unit>()
+
+    fun item(key: Any? = null, content: @Composable () -> Unit) {
+        val child: @Composable ColumnScope.() -> Unit = if (key == null) {
+            { content() }
+        } else {
+            { composeKey(key) { content() } }
+        }
+        children += child
+    }
+
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+    fun preferenceGroup(key: Any? = null, content: PreferenceGroupScope.() -> Unit) {
+        val rows = ArrayList<@Composable () -> Unit>()
+        PreferenceGroupScope(rows).apply(content)
+        rows.forEachIndexed { index, rowContent ->
+            if (index > 0) {
+                val spacer: @Composable ColumnScope.() -> Unit = {
+                    Spacer(Modifier.height(ListItemDefaults.SegmentedGap))
+                }
+                children += spacer
+            }
+            val child: @Composable ColumnScope.() -> Unit = {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .padding(horizontal = 16.dp),
+                ) {
+                    rowContent()
+                }
+            }
+            children += child
+        }
+    }
+}
+
+/**
+ * Non-scrolling counterpart of [SettingsList]: the same item/preferenceGroup DSL laid out in a
+ * plain [Column] that never scrolls and never shows a scrollbar. Rows share the leftover height
+ * through weights and compress below their minimum height instead of overflowing, so every row
+ * stays visible on one screen.
+ */
+@Composable
+fun CompactSettingsColumn(
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(vertical = 4.dp),
+    content: CompactSettingsScope.() -> Unit,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(contentPadding),
+    ) {
+        val scope = CompactSettingsScope()
+        scope.content()
+        for (child in scope.children) child()
+    }
+}
+
 fun LazyListScope.preferenceGroup(
     key: Any? = null,
     @StringRes title: Int? = null,

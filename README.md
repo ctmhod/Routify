@@ -25,7 +25,7 @@ The app has four tabs:
 - **Auto** (default) uses root mode when root works and proxy mode otherwise.
 - **Settings > What Connect covers**: **This device only** (like a normal VPN app, nothing is shared and the proxy listens on this device only), **Other devices only** (default), or **This device and other devices**. Android asks for VPN permission the first time. Routify itself is left out of the VPN so there is no loop.
 - **Settings > Auto start services**: off by default. When Routify is opened again after it was closed, killed or crashed (or after a restart or update), it switches back on what was on before. Android may ask for the "Modify system settings" permission for the hotspot.
-- **Keep the connection healthy**: while connected, Routify checks the tunnel every 10 seconds and reconnects by itself if it breaks.
+- **Keep the connection healthy**: while connected, Routify checks the tunnel regularly and reconnects by itself if it breaks.
 - While the VPN is on, a notification keeps Routify running in the background.
 
 ### Untrusted server certificate

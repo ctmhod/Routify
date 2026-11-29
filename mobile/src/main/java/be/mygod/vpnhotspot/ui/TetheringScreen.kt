@@ -257,7 +257,7 @@ fun TetheringScreen(
         },
         modifier = Modifier.fillMaxSize(),
     ) {
-        SettingsList {
+        CompactSettingsColumn {
             item(key = "header_wifi_sharing") { SectionHeader(R.string.tethering_section_wifi_sharing) }
             preferenceGroup(key = "wifi_sharing") {
                 if (showRepeater) {
@@ -653,7 +653,7 @@ private fun BluetoothTetheringRow(
 private fun SectionHeader(@StringRes title: Int) {
     Text(
         text = stringResource(title).uppercase(),
-        modifier = Modifier.padding(start = 32.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+        modifier = Modifier.padding(start = 32.dp, end = 16.dp, top = 8.dp, bottom = 2.dp),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         style = MaterialTheme.typography.labelMedium,
         letterSpacing = 1.sp,

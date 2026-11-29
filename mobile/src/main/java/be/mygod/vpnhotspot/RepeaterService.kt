@@ -267,6 +267,20 @@ class RepeaterService : Service(), CoroutineScope {
         }
     }
 
+    /** The group was created but Android never reported it as a working hotspot interface. Retried automatically. */
+    private class GroupNotReady : Exception("Android created the group but never finished starting it")
+
+    /**
+     * Waits for the new group to show up as a local-only hotspot. After the app is force-stopped or the Repeater is
+     * switched off and on quickly, Android can keep a half-removed group and never report it, which used to leave the
+     * Repeater on "Starting the group..." forever. Give up after 25 s so the group is removed and created again.
+     */
+    private suspend fun <T> awaitReady(ready: kotlinx.coroutines.Deferred<T>): T =
+        kotlinx.coroutines.withTimeoutOrNull(25_000L) { ready.await() } ?: run {
+            be.mygod.vpnhotspot.util.AppLog.add("repeater", "The group did not become ready in 25 s, removing it and trying again")
+            throw GroupNotReady()
+        }
+
     /** Carries a user-facing start failure out of [runLifespan]. */
     private class StartFailure(
         message: String,
@@ -308,7 +322,7 @@ class RepeaterService : Service(), CoroutineScope {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (!upOnce) throw e
+                if (!upOnce && e !is GroupNotReady) throw e
                 Timber.w(e)
             }
             if (android.os.SystemClock.elapsedRealtime() - began > 60_000) restarts = 0
@@ -552,7 +566,7 @@ class RepeaterService : Service(), CoroutineScope {
             when {
                 ssid == null || psk.isNullOrEmpty() -> {    // no credentials configured: let the framework pick them, then adopt them as ours
                     createFrameworkGroup(channel, null)
-                    ready.await().also { group ->
+                    awaitReady(ready).also { group ->
                         networkName = WifiSsidCompat.fromUtf8Text(group.networkName)
                         passphrase = group.passphrase
                         if (Build.VERSION.SDK_INT >= 36) {
@@ -585,7 +599,7 @@ class RepeaterService : Service(), CoroutineScope {
                         }) else setGroupOperatingFrequency(SoftApConfigurationCompat.channelToFrequency(operatingBand, oc))
                         if (Build.VERSION.SDK_INT >= 36) setPccModeConnectionType(pccModeConnectionType)
                     }.build())
-                    ready.await()
+                    awaitReady(ready)
                 }
                 else -> {
                     try {
@@ -655,7 +669,7 @@ class RepeaterService : Service(), CoroutineScope {
                         if (!expected) Timber.w(e)
                         SmartSnackbar.make(e).show()
                     }
-                    ready.await()
+                    awaitReady(ready)
                 }
             }
         } finally {

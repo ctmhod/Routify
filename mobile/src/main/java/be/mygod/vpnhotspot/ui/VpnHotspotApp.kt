@@ -300,7 +300,6 @@ fun VpnHotspotApp(clientViewModel: ClientViewModel) {
                         },
                         onStopRepeater = { repeaterBinderState.value?.shutdown() },
                         onStopTemporaryHotspot = { localOnlyBinderState.value?.stop() },
-                        onStartRepeaterWps = { repeaterBinderState.value?.startWps(it) },
                     )
                 }
             }

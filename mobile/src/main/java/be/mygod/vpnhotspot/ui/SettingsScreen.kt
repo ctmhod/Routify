@@ -382,7 +382,6 @@ row(R.string.settings_service_clean) {
                 )
             }
 row("routify_update") { UpdateRow() }
-if (developerOptionsOn(context)) row("routify_error_log") { ErrorLogRow() }
 row(R.string.settings_misc_logcat) {
                 PreferenceRow(
                     icon = R.drawable.ic_bug_report,
@@ -450,6 +449,7 @@ row(OssLicensesR.string.oss_license_title) {
                     onClick = { if (!inspectionMode) context.launchUrl("https://github.com/ctmhod/Routify/issues") },
                 )
             }
+            if (developerOptionsOn(context)) row("routify_error_log") { ErrorLogRow() }
             }
         }
     }

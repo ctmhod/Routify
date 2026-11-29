@@ -153,7 +153,7 @@ fun ErrorLogRow() {
     PreferenceRow(
         icon = R.drawable.ic_bug_report,
         title = "Error log",
-        summary = "Warnings, errors and crashes from the whole app. Personal data is hidden.",
+        summary = "View, copy or clear recent app errors",
         onClick = { text = AppLog.read(); open = true },
     )
     if (open) AlertDialog(

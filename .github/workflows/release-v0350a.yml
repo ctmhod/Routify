@@ -172,7 +172,7 @@ jobs:
           Not sure which one? Use the universal file.
 
           New in this version:
-          - Error log: Settings > Maintenance and help > Error log (and the Error log card on the VPN screen) now shows only when Android Developer options are turned on. Copy and Clear work as before.
+          - Error log: now the last row in the Developer section at the bottom of Settings, with a short description, and shown only when Android Developer options are turned on. Copy and Clear work as before.
           - Nothing else changed: same app as v0.3.49, which includes v0.3.47 (client counters and limits fix, This device only, Auto start services, 10 s health check) and everything before it.
           - Needs Android 10 or newer.
           - If Android says "App not installed", uninstall the older Routify first (for all users), then install this file.

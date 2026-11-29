@@ -64,12 +64,12 @@ jobs:
               adb('shell am force-stop app.routify')
               adb('shell monkey -p app.routify -c android.intent.category.LAUNCHER 1'); time.sleep(9); nav(3); time.sleep(2); swipe_top()
           def scan(tag):
-              found=False
-              for i in range(8):
-                  shot(f'{tag}-{i}')
-                  if 'Error log' in texts(): found=True; break
-                  swipe_up()
-              return found
+              last=None
+              for i in range(14):
+                  cur=texts()
+                  if cur==last: break
+                  last=cur; swipe_up()
+              shot(tag+'-bottom'); return texts()
           adb('shell settings put global hide_error_dialogs 1')
           log(adb('install -r /tmp/test-x86_64.apk').strip())
           for p in ['ACCESS_FINE_LOCATION','ACCESS_COARSE_LOCATION','POST_NOTIFICATIONS']:
@@ -78,14 +78,14 @@ jobs:
           adb('shell settings put global development_settings_enabled 0')
           log('dev options value: '+adb('shell settings get global development_settings_enabled').strip())
           open_settings()
-          f=scan('off'); log('DEV OFF: Error log row present = '+str(f)+' (expected False)')
-          # also check the whole settings list for the other rows to prove the page rendered
-          swipe_top(); log('DEV OFF page texts: '+', '.join(texts()[:12]))
+          tx=scan('off'); log('DEV OFF bottom texts: '+', '.join(tx))
+          log('DEV OFF: Report an issue shown = '+str('Report an issue' in tx)+', Error log shown = '+str('Error log' in tx)+' (expected True, False)')
           # 2) developer options ON
           adb('shell settings put global development_settings_enabled 1')
           log('dev options value: '+adb('shell settings get global development_settings_enabled').strip())
           open_settings()
-          f=scan('on'); log('DEV ON: Error log row present = '+str(f)+' (expected True)')
+          tx=scan('on'); f='Error log' in tx; log('DEV ON bottom texts: '+', '.join(tx))
+          log('DEV ON: Error log shown = '+str(f)+', order ok = '+str(f and tx.index('Report an issue')<tx.index('Error log'))+', summary = '+str('View, copy or clear recent app errors' in tx))
           if f:
               tap('Error log'); time.sleep(2); shot('on-dialog')
               t=texts(); log('DEV ON dialog texts: '+', '.join(t[:14]))

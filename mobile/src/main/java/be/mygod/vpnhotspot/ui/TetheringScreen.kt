@@ -32,6 +32,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.res.painterResource
+import androidx.compose.material3.Icon
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -254,7 +258,8 @@ fun TetheringScreen(
         modifier = Modifier.fillMaxSize(),
     ) {
         SettingsList {
-            preferenceGroup(key = "active_tethering") {
+            item(key = "header_wifi_sharing") { SectionHeader(R.string.tethering_section_wifi_sharing) }
+            preferenceGroup(key = "wifi_sharing") {
                 if (showRepeater) {
                     val active = repeaterActive == true
                     val toggleRepeater: () -> Unit = {
@@ -288,6 +293,17 @@ fun TetheringScreen(
                         )
                     }
                 }
+                row(R.string.tethering_manage_wifi) {
+                    TetheringTypeRow(
+                        icon = R.drawable.ic_network_wifi,
+                        title = R.string.tethering_manage_wifi,
+                        checked = tetheredTypes.contains(TetherType.WIFI),
+                        summary = wifiSummary,
+                        tetheringType = TetheringManager.TETHERING_WIFI,
+                        snackbarHostState = snackbarHostState,
+                        onConfigure = onConfigureAp,
+                    )
+                }
                 row(R.string.tethering_temp_hotspot) {
                     val toggleLocalOnly: () -> Unit = {
                         if (localOnlyIface == null) {
@@ -299,7 +315,7 @@ fun TetheringScreen(
                         } else onStopTemporaryHotspot()
                     }
                     TetheringRow(
-                        icon = R.drawable.ic_android_wifi_3_bar_plus,
+                        icon = R.drawable.ic_wifi_tethering,
                         title = stringResource(R.string.tethering_temp_hotspot),
                         summary = localOnlySummary,
                         checked = localOnlyIface != null,
@@ -307,6 +323,51 @@ fun TetheringScreen(
                         onCheckedChange = if (onConfigureTemporaryHotspot == null) null else toggleLocalOnly,
                     )
                 }
+            }
+            item(key = "header_wired_bluetooth") { SectionHeader(R.string.tethering_section_wired_bluetooth) }
+            preferenceGroup(key = "wired_bluetooth") {
+                row(R.string.tethering_manage_usb) {
+                    TetheringTypeRow(
+                        icon = R.drawable.ic_usb,
+                        title = R.string.tethering_manage_usb,
+                        checked = tetheredTypes.contains(TetherType.USB) || tetheredTypes.contains(TetherType.NCM),
+                        summary = tetherError(context, tetherStates, TetherType.USB),
+                        tetheringType = TetheringManagerCompat.TETHERING_USB,
+                        snackbarHostState = snackbarHostState,
+                    )
+                }
+                if (showBluetooth) {
+                    row(R.string.tethering_manage_bluetooth) {
+                        BluetoothTetheringRow(
+                            active = bluetoothActive,
+                            summary = buildAnnotatedString {
+                                if (bluetoothActive == null) bluetoothTethering?.activeFailureCause?.readableMessage?.let {
+                                    append(it)
+                                }
+                                tetherError(context, tetherStates, TetherType.BLUETOOTH)?.let {
+                                    if (length > 0) append('\n')
+                                    append(it)
+                                }
+                            },
+                            bluetoothTethering = bluetoothTethering,
+                            snackbarHostState = snackbarHostState,
+                            onRefresh = { bluetoothVersion++ },
+                        )
+                    }
+                }
+                if (Build.VERSION.SDK_INT >= 30) row(R.string.tethering_manage_ethernet) {
+                    TetheringTypeRow(
+                        icon = R.drawable.ic_settings_ethernet,
+                        title = R.string.tethering_manage_ethernet,
+                        checked = tetheredTypes.contains(TetherType.ETHERNET),
+                        summary = tetherError(context, tetherStates, TetherType.ETHERNET),
+                        tetheringType = TetheringManagerCompat.TETHERING_ETHERNET,
+                        snackbarHostState = snackbarHostState,
+                    )
+                }
+            }
+            item(key = "header_advanced") { SectionHeader(R.string.tethering_section_advanced) }
+            preferenceGroup(key = "advanced") {
                 row(R.string.tethering_static_ip) {
                     TetheringRow(
                         icon = R.drawable.ic_push_pin,
@@ -324,6 +385,24 @@ fun TetheringScreen(
                             staticIpDraft = StaticIpSetter.ips
                         },
                         onCheckedChange = { StaticIpSetter.enable(!staticIpActive) },
+                    )
+                }
+                row(R.string.tethering_manage) {
+                    PreferenceRow(
+                        icon = R.drawable.ic_add,
+                        iconTint = MaterialTheme.colorScheme.secondary,
+                        title = stringResource(R.string.tethering_manage),
+                        summary = if (manageOffloadEnabled) {
+                            stringResource(R.string.tethering_manage_offload_enabled)
+                        } else null,
+                        trailing = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_chevron_right),
+                                contentDescription = null,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        },
+                        onClick = { ManageBar.start(context::startActivity) },
                     )
                 }
             }
@@ -368,69 +447,6 @@ fun TetheringScreen(
                             )
                         }
                     }
-                }
-            }
-            preferenceGroup(key = "manage_tethering") {
-                row(R.string.tethering_manage) {
-                    PreferenceRow(
-                        icon = R.drawable.ic_add,
-                        iconTint = MaterialTheme.colorScheme.secondary,
-                        title = stringResource(R.string.tethering_manage),
-                        summary = if (manageOffloadEnabled) {
-                            stringResource(R.string.tethering_manage_offload_enabled)
-                        } else null,
-                        onClick = { ManageBar.start(context::startActivity) },
-                    )
-                }
-                row(R.string.tethering_manage_wifi) {
-                    TetheringTypeRow(
-                        icon = R.drawable.ic_network_wifi,
-                        title = R.string.tethering_manage_wifi,
-                        checked = tetheredTypes.contains(TetherType.WIFI),
-                        summary = wifiSummary,
-                        tetheringType = TetheringManager.TETHERING_WIFI,
-                        snackbarHostState = snackbarHostState,
-                        onConfigure = onConfigureAp,
-                    )
-                }
-                row(R.string.tethering_manage_usb) {
-                    TetheringTypeRow(
-                        icon = R.drawable.ic_usb,
-                        title = R.string.tethering_manage_usb,
-                        checked = tetheredTypes.contains(TetherType.USB) || tetheredTypes.contains(TetherType.NCM),
-                        summary = tetherError(context, tetherStates, TetherType.USB),
-                        tetheringType = TetheringManagerCompat.TETHERING_USB,
-                        snackbarHostState = snackbarHostState,
-                    )
-                }
-                if (showBluetooth) {
-                    row(R.string.tethering_manage_bluetooth) {
-                        BluetoothTetheringRow(
-                            active = bluetoothActive,
-                            summary = buildAnnotatedString {
-                                if (bluetoothActive == null) bluetoothTethering?.activeFailureCause?.readableMessage?.let {
-                                    append(it)
-                                }
-                                tetherError(context, tetherStates, TetherType.BLUETOOTH)?.let {
-                                    if (length > 0) append('\n')
-                                    append(it)
-                                }
-                            },
-                            bluetoothTethering = bluetoothTethering,
-                            snackbarHostState = snackbarHostState,
-                            onRefresh = { bluetoothVersion++ },
-                        )
-                    }
-                }
-                if (Build.VERSION.SDK_INT >= 30) row(R.string.tethering_manage_ethernet) {
-                    TetheringTypeRow(
-                        icon = TetherType.ETHERNET.icon,
-                        title = R.string.tethering_manage_ethernet,
-                        checked = tetheredTypes.contains(TetherType.ETHERNET),
-                        summary = tetherError(context, tetherStates, TetherType.ETHERNET),
-                        tetheringType = TetheringManagerCompat.TETHERING_ETHERNET,
-                        snackbarHostState = snackbarHostState,
-                    )
                 }
             }
         }
@@ -630,6 +646,17 @@ private fun BluetoothTetheringRow(
                 null -> ManageBar.start(context::startActivity)
             }
         },
+    )
+}
+
+@Composable
+private fun SectionHeader(@StringRes title: Int) {
+    Text(
+        text = stringResource(title).uppercase(),
+        modifier = Modifier.padding(start = 32.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.labelMedium,
+        letterSpacing = 1.sp,
     )
 }
 

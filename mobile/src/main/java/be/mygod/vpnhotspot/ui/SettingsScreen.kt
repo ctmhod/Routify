@@ -320,6 +320,21 @@ row(R.string.settings_service_wifi_lock) {
                 )
             }
 row(R.string.settings_service_auto_start) {
+                var askWrite by remember { mutableStateOf(false) }
+                val ctxAuto = LocalContext.current
+                if (askWrite) AlertDialog(
+                    onDismissRequest = { askWrite = false },
+                    title = { androidx.compose.material3.Text("One more permission") },
+                    text = { androidx.compose.material3.Text("To switch the Wi-Fi hotspot, USB and Bluetooth sharing back on by itself, Android needs you to allow \"Modify system settings\" for Routify. Tap the button, then turn on the switch.") },
+                    confirmButton = { androidx.compose.material3.TextButton(onClick = {
+                        askWrite = false
+                        try {
+                            ctxAuto.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                                android.net.Uri.parse("package:" + ctxAuto.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        } catch (_: Throwable) { }
+                    }) { androidx.compose.material3.Text("Open Android settings") } },
+                    dismissButton = { androidx.compose.material3.TextButton(onClick = { askWrite = false }) { androidx.compose.material3.Text("Not now") } },
+                )
                 SwitchPreferenceRow(
                     icon = R.drawable.ic_power_settings_new,
                     title = R.string.settings_service_auto_start,
@@ -329,6 +344,7 @@ row(R.string.settings_service_auto_start) {
                         if (!inspectionMode) {
                             app.pref.edit { putBoolean(BootReceiver.KEY, enabled) }
                             scope.launch { BootReceiver.onUserSettingUpdated(enabled) }
+                            if (enabled && !android.provider.Settings.System.canWrite(ctxAuto)) askWrite = true
                         }
                     },
                 )

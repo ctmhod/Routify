@@ -1,7 +1,10 @@
 package be.mygod.vpnhotspot.limits
 
 import android.os.Parcelable
+import be.mygod.librootkotlinx.RootCommand
 import be.mygod.librootkotlinx.RootCommandNoResult
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import be.mygod.vpnhotspot.App.Companion.app
 import be.mygod.vpnhotspot.room.AppDatabase
 import be.mygod.vpnhotspot.root.RootManager
@@ -158,17 +161,54 @@ data class RunShell(val script: String) : RootCommandNoResult {
     }
 }
 
+@Parcelize
+data class ShellText(val text: String) : Parcelable
+
+@Parcelize
+data class RunShellText(val script: String) : RootCommand<ShellText> {
+    override suspend fun execute(): ShellText = withContext(Dispatchers.IO) {
+        val process = ProcessBuilder("/system/bin/sh", "-c", script).redirectErrorStream(true).start()
+        process.outputStream.close()
+        val output = process.inputStream.bufferedReader().readText()
+        process.waitFor()
+        ShellText(output)
+    }
+}
+
+/**
+ * Routify counts and limits each hotspot client itself, in the iptables mangle table. The mangle hooks see every packet
+ * of a client, also the traffic Xray takes over with redirect rules, which never passes the plain forward path that the
+ * original traffic counters and the old limit rules used. Upload is counted/limited by source address on the way in,
+ * download by destination address on the way out. IPv4 only, needs root.
+ */
 object LimitsEnforcer {
+    class Rate(val send: Long, val receive: Long)
+
     private const val TICK_MS = 20_000L
+    private const val FAST_TICK_MS = 2_000L
     private const val THROTTLE_KB = 32L
     private const val MB = 1024L * 1024L
+    private const val KEY_TOTALS = "routify.acct.totals"
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
     private val kick = Channel<Unit>(Channel.CONFLATED)
     @Volatile
     private var knownMacs: Set<String> = emptySet()
-    private var rulesInstalled = false
+    /** True while the Clients screen is open: numbers refresh every 2 seconds instead of every 20. */
+    @Volatile
+    var visible = false
+        set(v) { field = v; if (v) kick.trySend(Unit) }
+
+    private val ratesState = MutableStateFlow<Map<String, Rate>>(emptyMap())
+    /** Live speed per client MAC (lowercase), measured by Routify's own counters. Empty when root is not available. */
+    val rates: StateFlow<Map<String, Rate>> get() = ratesState
+
+    private var lastRead = 0L
+    private var failed = false
+    private var installedSig: String? = null
+    private var installedIps: Map<String, String> = emptyMap()
+    private var totals: MutableMap<String, LongArray>? = null
 
     fun updateClients(macs: Collection<String>) {
         val newMacs = macs.map { it.lowercase() }.toSet()
@@ -191,19 +231,39 @@ object LimitsEnforcer {
                     tick()
                 } catch (e: CancellationException) {
                     throw e
+                    failed = false
                 } catch (e: Exception) {
                     Timber.w(e)
+                    ratesState.value = emptyMap()
+                    failed = true
                 }
-                withTimeoutOrNull(TICK_MS) { kick.receive() }
+                // Without root every attempt fails: try again only every 5 minutes (or when something changes).
+                withTimeoutOrNull(if (failed) 300_000L else if (visible) FAST_TICK_MS else TICK_MS) { kick.receive() }
             }
         }
     }
 
-    private suspend fun totalBytes(mac: String): Long {
-        val parsed = android.net.MacAddress.fromString(mac)
-        val stats = AppDatabase.instance.trafficRecordDao.queryStats(parsed)
-        return stats.entries.sumOf { it.sentBytes + it.receivedBytes }
+    @Synchronized
+    private fun loadTotals(): MutableMap<String, LongArray> = totals ?: run {
+        val m = HashMap<String, LongArray>()
+        try {
+            val o = JSONObject(app.pref.getString(KEY_TOTALS, null) ?: "{}")
+            for (k in o.keys()) { val a = o.getJSONArray(k); m[k] = longArrayOf(a.getLong(0), a.getLong(1)) }
+        } catch (e: Exception) { Timber.w(e) }
+        totals = m
+        m
     }
+
+    @Synchronized
+    private fun saveTotals() {
+        val o = JSONObject()
+        for ((k, v) in loadTotals()) o.put(k, org.json.JSONArray().put(v[0]).put(v[1]))
+        app.pref.edit().putString(KEY_TOTALS, o.toString()).apply()
+    }
+
+    /** Upload plus download bytes counted for this client since Routify started counting it. */
+    @Synchronized
+    private fun totalBytes(mac: String): Long = loadTotals()[mac.lowercase()]?.let { it[0] + it[1] } ?: 0L
 
     /** Bytes used in the current period, or null if the period has not started yet. */
     suspend fun usedBytes(mac: String): Long? {
@@ -238,13 +298,125 @@ object LimitsEnforcer {
         return c.timeInMillis
     }
 
+    private const val IPT = "/system/bin/iptables -w -t mangle"
+    private val CHAINS = listOf("routify_lim_in", "routify_lim_out", "routify_acct_in", "routify_acct_out")
+
+    /** Lists the neighbours, then reads and zeroes both counting chains in one step. */
+    internal val READ_SCRIPT = """
+        /system/bin/ip -4 neigh show
+        echo ===
+        $IPT -L routify_acct_in -nvx -Z 2>&1 || echo NOCHAIN
+        echo ===
+        $IPT -L routify_acct_out -nvx -Z 2>&1 || echo NOCHAIN
+        echo ===
+        /system/bin/ip -4 route get 1.1.1.1 2>&1
+    """.trimIndent() + "\n"
+
+    internal val CLEAN_SCRIPT = buildString {
+        append("/system/bin/iptables -w -D FORWARD -j routify_limits 2>/dev/null\n")
+        append("/system/bin/iptables -w -F routify_limits 2>/dev/null\n")
+        append("/system/bin/iptables -w -X routify_limits 2>/dev/null\n")
+        for ((chain, hook) in listOf("routify_lim_in" to "PREROUTING", "routify_acct_in" to "PREROUTING",
+            "routify_lim_out" to "POSTROUTING", "routify_acct_out" to "POSTROUTING")) {
+            append("while $IPT -D $hook -j $chain 2>/dev/null; do :; done\n")
+            append("$IPT -F $chain 2>/dev/null\n")
+            append("$IPT -X $chain 2>/dev/null\n")
+        }
+    }
+
+    private class Plan(val ip: String, val mac: String, val down: Long, val up: Long, val drop: Boolean)
+
+    private fun buildRebuild(plans: List<Plan>): String = buildString {
+        append(CLEAN_SCRIPT)
+        for (c in CHAINS) append("$IPT -N $c 2>/dev/null; $IPT -F $c\n")
+        append("$IPT -I PREROUTING 1 -j routify_acct_in\n")
+        append("$IPT -I PREROUTING 1 -j routify_lim_in\n")
+        append("$IPT -I POSTROUTING 1 -j routify_acct_out\n")
+        append("$IPT -I POSTROUTING 1 -j routify_lim_out\n")
+        for (p in plans) {
+            val tag = p.mac.replace(":", "").takeLast(10)
+            append("$IPT -A routify_acct_in -s ${p.ip} -j RETURN\n")
+            append("$IPT -A routify_acct_out -d ${p.ip} -j RETURN\n")
+            if (p.drop) {
+                append("$IPT -A routify_lim_in -s ${p.ip} -j DROP\n")
+                append("$IPT -A routify_lim_out -d ${p.ip} -j DROP\n")
+            } else {
+                if (p.up > 0) append("$IPT -A routify_lim_in -s ${p.ip} -m hashlimit " +
+                    "--hashlimit-above ${p.up}kb/s --hashlimit-mode srcip --hashlimit-name ru$tag -j DROP\n")
+                if (p.down > 0) append("$IPT -A routify_lim_out -d ${p.ip} -m hashlimit " +
+                    "--hashlimit-above ${p.down}kb/s --hashlimit-mode dstip --hashlimit-name rd$tag -j DROP\n")
+            }
+        }
+    }
+
+    /** ip -> bytes from the lines of `iptables -L -nvx` output; the address is the source (upload chain) or destination column. */
+    private fun parseCounters(text: String, source: Boolean): Map<String, Long> {
+        val r = HashMap<String, Long>()
+        for (line in text.lines()) {
+            val t = line.trim().split(Regex("\\s+"))
+            if (t.size < 9 || t[0].toLongOrNull() == null) continue
+            val bytes = t[1].toLongOrNull() ?: continue
+            val ip = if (source) t[7] else t[8]
+            r[ip] = (r[ip] ?: 0L) + bytes
+        }
+        return r
+    }
+
     private suspend fun tick() {
-        val macs = (knownMacs + LimitsStore.overrideMacs()).toSortedSet()
-        val now = System.currentTimeMillis()
-        val body = StringBuilder()
-        for (mac in macs) {
+        val macs = (knownMacs + LimitsStore.overrideMacs().map { it.lowercase() }).toSortedSet()
+        val out = RootManager.use { it.execute(RunShellText(READ_SCRIPT)) }.text
+        val readAt = System.currentTimeMillis()
+        val parts = out.split(Regex("(?m)^===\\s*$"))
+        val neigh = parts.getOrElse(0) { "" }
+        val inText = parts.getOrElse(1) { "" }
+        val outText = parts.getOrElse(2) { "" }
+        val routeText = parts.getOrElse(3) { "" }
+        val upstreamDev = Regex("\\bdev\\s+(\\S+)").find(routeText)?.groupValues?.get(1)
+        // With the screen closed nobody tells us the client list: every neighbour that is not on the internet-facing interface counts.
+        val anyClient = knownMacs.isEmpty()
+        val chainsMissing = inText.contains("NOCHAIN") || outText.contains("NOCHAIN") ||
+            inText.contains("No chain") || outText.contains("No chain")
+        // 1. add what was counted since the last read
+        if (!chainsMissing && installedIps.isNotEmpty() && lastRead > 0) {
+            val up = parseCounters(inText, true)
+            val down = parseCounters(outText, false)
+            val elapsed = (readAt - lastRead).coerceAtLeast(1)
+            val perMac = HashMap<String, LongArray>()
+            for ((ip, mac) in installedIps) {
+                val a = perMac.getOrPut(mac) { LongArray(2) }
+                a[0] += up[ip] ?: 0L
+                a[1] += down[ip] ?: 0L
+            }
+            synchronized(this) {
+                val t = loadTotals()
+                for ((mac, a) in perMac) {
+                    val cur = t.getOrPut(mac) { LongArray(2) }
+                    cur[0] += a[0]; cur[1] += a[1]
+                }
+            }
+            if (perMac.any { it.value[0] + it.value[1] > 0 }) saveTotals()
+            ratesState.value = perMac.mapValues { (_, a) -> Rate(a[0] * 1000 / elapsed, a[1] * 1000 / elapsed) }
+        } else if (installedIps.isEmpty()) ratesState.value = emptyMap()
+        lastRead = readAt
+        // 2. which addresses belong to the clients now
+        val wanted = LinkedHashMap<String, String>()
+        for (line in neigh.lines()) {
+            val t = line.trim().split(Regex("\\s+"))
+            val li = t.indexOf("lladdr")
+            if (li < 0 || li + 1 >= t.size) continue
+            val state = t.last()
+            if (state == "FAILED" || state == "INCOMPLETE") continue
+            val mac = t[li + 1].lowercase()
+            val dev = t.getOrNull(t.indexOf("dev") + 1)
+            if (mac in macs || (anyClient && dev != null && dev != upstreamDev && !t[0].startsWith("169.254."))) wanted[t[0]] = mac
+        }
+        // 3. limits for each client
+        val now = readAt
+        val allMacs = (macs + wanted.values).toSortedSet()
+        val plans = ArrayList<Plan>()
+        val limitedMacs = HashMap<String, Triple<Long, Long, Boolean>>()
+        for (mac in allMacs) {
             val eff = LimitsStore.effective(mac)
-            if (eff.down <= 0 && eff.up <= 0 && eff.quota <= 0) continue
             var down = eff.down
             var up = eff.up
             var drop = false
@@ -263,36 +435,26 @@ object LimitsEnforcer {
                     }
                 }
             }
-            if (!drop && down <= 0 && up <= 0) continue
-            val tag = mac.replace(":", "").takeLast(10)
-            body.append("for ip in \$(\$IP -4 neigh show | grep -i \"lladdr $mac \" | cut -d' ' -f1); do\n")
-            if (drop) {
-                body.append("  \$IPT -w -A routify_limits -s \$ip -j DROP\n")
-                body.append("  \$IPT -w -A routify_limits -d \$ip -j DROP\n")
-            } else {
-                if (up > 0) body.append("  \$IPT -w -A routify_limits -s \$ip -m hashlimit " +
-                    "--hashlimit-above ${up}kb/s --hashlimit-mode srcip --hashlimit-name ru$tag -j DROP\n")
-                if (down > 0) body.append("  \$IPT -w -A routify_limits -d \$ip -m hashlimit " +
-                    "--hashlimit-above ${down}kb/s --hashlimit-mode dstip --hashlimit-name rd$tag -j DROP\n")
-            }
-            body.append("done\n")
+            limitedMacs[mac] = Triple(down, up, drop)
         }
-        if (body.isEmpty() && !rulesInstalled) return
-        val script = buildString {
-            append("IPT=/system/bin/iptables\n")
-            append("IP=/system/bin/ip\n")
-            append("\$IPT -w -N routify_limits 2>/dev/null\n")
-            append("\$IPT -w -F routify_limits\n")
-            append("\$IPT -w -D FORWARD -j routify_limits 2>/dev/null\n")
-            if (body.isEmpty()) {
-                append("\$IPT -w -X routify_limits 2>/dev/null\n")
-            } else {
-                append("\$IPT -w -I FORWARD 1 -j routify_limits\n")
-                append(body)
-            }
+        for ((ip, mac) in wanted) {
+            val (d, u, drop) = limitedMacs[mac] ?: Triple(0L, 0L, false)
+            plans.add(Plan(ip, mac, d, u, drop))
         }
-        RootManager.use { it.execute(RunShell(script)) }
-        rulesInstalled = body.isNotEmpty()
+        val sig = plans.sortedBy { it.ip }.joinToString(";") { "${it.ip}|${it.mac}|${it.down}|${it.up}|${it.drop}" }
+        if (plans.isEmpty()) {
+            if (installedSig != null) {
+                RootManager.use { it.execute(RunShell(CLEAN_SCRIPT)) }
+                installedSig = null
+                installedIps = emptyMap()
+                ratesState.value = emptyMap()
+            }
+            return
+        }
+        if (sig != installedSig || chainsMissing) {
+            RootManager.use { it.execute(RunShell(buildRebuild(plans))) }
+            installedSig = sig
+            installedIps = plans.associate { it.ip to it.mac }
+        }
     }
 }
-

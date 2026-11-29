@@ -52,7 +52,7 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
     LaunchedEffect(Unit) { XrayController.installCrashLog(); kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { XrayController.refresh() }; XrayController.detectRoot() }
     val root by XrayController.rootAvailable.collectAsState()
     var mode by remember { mutableStateOf(XrayController.mode) }
-    val proxyMode = mode == "proxy" || (mode == "auto" && root != true)
+    val proxyMode = XrayController.deviceOnly || mode == "proxy" || (mode == "auto" && root != true)
     var addresses by remember { mutableStateOf(XrayController.hotspotAddresses()) }
     val servers = links.map { XrayServer.parse(it) }
     suspend fun runConnect(orig: XrayServer, vpnOk: Boolean) {
@@ -66,16 +66,24 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
                                     PhoneVpn.setStatus("")
             if (proxyMode) XrayController.startProxy(it) else XrayController.start(it, (hotspotIfaces + XrayController.detectSharingIfaces()).distinct())
             if (XrayController.running.value) XrayController.wantConnected = true
-                                    if (XrayController.phoneVpn && !vpnOk) PhoneVpn.setStatus("This device is not on the VPN (permission not given). Sharing still works.")
+                                    if (XrayController.deviceOnly && XrayController.running.value && !vpnOk) {
+                                        XrayController.wantConnected = false
+                                        XrayController.stop()
+                                        PhoneVpn.setStatus("Not connected: \"This device only\" needs Android's VPN permission. Tap Connect again and allow it.")
+                                    } else if (XrayController.phoneVpn && !vpnOk) PhoneVpn.setStatus("This device is not on the VPN (permission not given). Sharing still works.")
                                     else if (XrayController.phoneVpn && XrayController.running.value) {
                                         val port = XrayController.startPhoneEngine(it)
-                                        if (port == null) PhoneVpn.setStatus("This device is not on the VPN (the engine did not start). Sharing still works.")
+                                        if (port == null) {
+                                            PhoneVpn.setStatus("This device is not on the VPN (the engine did not start)." + if (XrayController.deviceOnly) "" else " Sharing still works.")
+                                            if (XrayController.deviceOnly) { XrayController.wantConnected = false; XrayController.stop() }
+                                        }
                                         else {
                                             val bad = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { PhoneVpn.serverCheck(port) }
                                             if (bad.isNotEmpty()) {
                                                 XrayController.stopPhoneEngine()
                                                 XrayController.appendLog("Phone VPN not started: $bad. ${XrayController.logExcerpt("phone.log").ifEmpty { XrayController.logExcerpt("xray.log") }} ${kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { XrayController.probeWs() }}")
                                                 PhoneVpn.setStatus("This device was NOT put on the VPN, so its internet keeps working: $bad. Check the server and the link.")
+                                                if (XrayController.deviceOnly) { XrayController.wantConnected = false; XrayController.stop() }
                                                 return
                                             }
                                             pendingPort = port
@@ -148,7 +156,8 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
                         Text(if (running) "VPN is on" else "VPN is off", style = MaterialTheme.typography.titleMedium)
                         Text(status, style = MaterialTheme.typography.bodySmall)
                         if (phoneStatus.isNotEmpty()) Text(phoneStatus, style = MaterialTheme.typography.bodySmall)
-                        Text(if (proxyMode) "Proxy mode (no root): devices on your hotspot set the proxy below in their Wi-Fi settings. Only apps that follow the Wi-Fi proxy are covered (browsers do, many apps and games do not)."
+                        Text(if (XrayController.deviceOnly) "This device only: only this phone or tablet uses the VPN. Nothing is shared with other devices."
+                        else if (proxyMode) "Proxy mode (no root): devices on your hotspot set the proxy below in their Wi-Fi settings. Only apps that follow the Wi-Fi proxy are covered (browsers do, many apps and games do not)."
                         else "Transparent mode (root): hotspot TCP, DNS and UDP go through the server with no settings on the other device. UDP needs kernel TPROXY support.",
                             style = MaterialTheme.typography.bodySmall)
                     }

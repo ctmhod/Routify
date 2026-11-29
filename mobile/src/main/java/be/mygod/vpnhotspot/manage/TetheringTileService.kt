@@ -28,7 +28,7 @@ import timber.log.Timber
 
 sealed class TetheringTileService : NetlinkNeighbourMonitoringTileService() {
     protected val tileOff by lazy { Icon.createWithResource(application, icon) }
-    protected val tileOn by lazy { Icon.createWithResource(application, R.drawable.ic_quick_settings_tile_on) }
+    protected val tileOn by lazy { Icon.createWithResource(application, R.drawable.ic_route) }
 
     protected abstract val labelString: Int
     protected abstract val tetherType: TetherType

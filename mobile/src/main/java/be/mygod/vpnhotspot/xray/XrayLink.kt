@@ -56,7 +56,9 @@ data class XrayServer(
                 if (pin.isNotEmpty()) put("pinnedPeerCertSha256", pin)
                 // WebSocket needs HTTP/1.1, so never offer h2 for it.
                 val protos = alpn.split(',').map { it.trim() }.filter { it.isNotEmpty() && !(network == "ws" && it == "h2") }
+                // Empty means http/1.1 for WebSocket: with the android hello the default offer (h2 first) gets reset by some servers.
                 if (protos.isNotEmpty()) put("alpn", JSONArray(protos))
+                else if (network == "ws") put("alpn", JSONArray(listOf("http/1.1")))
                 // Empty means "android": its TLS hello is small and fits one packet, which carriers that zero-rate by name can read
                 // (Xray's own default hello is split in two packets). "go" keeps Xray's plain hello.
                 val fp = if (fingerprint.isEmpty()) "android" else fingerprint

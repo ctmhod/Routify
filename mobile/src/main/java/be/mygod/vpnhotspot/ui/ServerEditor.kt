@@ -80,7 +80,7 @@ fun ServerEditor(start: XrayServer, inUse: Boolean, onClose: () -> Unit, onSave:
                     if (s.security != "none") {
                         field("Server Name Indication (SNI)", s.sni, { s = s.copy(sni = it) })
                         Pick("Fingerprint", s.fingerprint, listOf("", "go", "chrome", "firefox", "safari", "ios", "android", "edge", "random", "randomized"), emptyLabel = "default (android)") { s = s.copy(fingerprint = it) }
-                        Pick("Alpn", s.alpn, listOf("", "h2", "http/1.1", "h2,http/1.1")) { s = s.copy(alpn = it) }
+                        Pick("Alpn", s.alpn, listOf("", "h2", "http/1.1", "h2,http/1.1"), emptyLabel = "default (http/1.1)") { s = s.copy(alpn = it) }
                     }
                     if (s.security == "reality") {
                         field("Public key", s.publicKey, { s = s.copy(publicKey = it) })

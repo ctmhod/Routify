@@ -526,7 +526,16 @@ class RepeaterService : Service(), CoroutineScope {
     private suspend fun createGroup(channel: WifiP2pManager.Channel) = supervisorScope {
         if (Build.VERSION.SDK_INT >= 33) setVendorElements(channel)
         val ssid = networkName
-        val psk = passphrase
+        var psk = passphrase
+        if (ssid != null && psk.isNullOrEmpty()) {
+            // A saved name with no password used to make Android pick a new random name and password, which then replaced the saved name.
+            // Keep the saved name and make a password for it instead.
+            val chars = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+            val rnd = java.security.SecureRandom()
+            psk = (1..12).map { chars[rnd.nextInt(chars.length)] }.joinToString("")
+            passphrase = psk
+            be.mygod.vpnhotspot.util.AppLog.add("repeater", "The repeater had no password. Made a new one and kept the saved network name.")
+        }
         val ready = async(start = CoroutineStart.UNDISPATCHED) {
             TetherStates.flow.mapNotNull { states ->
                 val info = p2pManager.requestConnectionInfo(channel)

@@ -134,6 +134,8 @@ fun ErrorLogRow() {
     val context = LocalContext.current
     var open by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf("") }
+    var test by remember { mutableStateOf(false) }
+    VpnTestDialog(test) { test = false }
     PreferenceRow(
         icon = R.drawable.ic_bug_report,
         title = "Error log",
@@ -155,6 +157,7 @@ fun ErrorLogRow() {
                     cm.setPrimaryClip(ClipData.newPlainText("Routify log", text))
                 }) { Text("Copy") }
                 TextButton(onClick = { AppLog.clear(); text = "" }) { Text("Clear") }
+                TextButton(onClick = { open = false; test = true }) { Text("Connection test (advanced)") }
             }
         },
         dismissButton = { TextButton(onClick = { open = false }) { Text("Close") } },
@@ -187,21 +190,14 @@ fun VpnBootRow() {
 }
 
 @Composable
-fun VpnTestRow() {
+fun VpnTestDialog(show: Boolean, onClose: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var open by remember { mutableStateOf(false) }
     var running by remember { mutableStateOf(false) }
     var results by remember { mutableStateOf<List<XrayController.TestResult>>(emptyList()) }
     val lines = remember { mutableStateListOf<String>() }
-    PreferenceRow(
-        icon = R.drawable.ic_route,
-        title = "Connection test",
-        summary = "Checks the selected server step by step and tries other multiplexing, ALPN and fingerprint settings to find one that works. Nothing changes unless you tap Use this setting.",
-        onClick = { open = true },
-    )
-    if (open) AlertDialog(
-        onDismissRequest = { if (!running) open = false },
+    if (show) AlertDialog(
+        onDismissRequest = { if (!running) onClose() },
         title = { Text("Connection test") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -243,7 +239,7 @@ fun VpnTestRow() {
                     (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
                         .setPrimaryClip(ClipData.newPlainText("Routify test", lines.joinToString("\n")))
                 }) { Text("Copy") }
-                TextButton(enabled = !running, onClick = { open = false }) { Text("Close") }
+                TextButton(enabled = !running, onClick = { onClose() }) { Text("Close") }
             }
         },
     )

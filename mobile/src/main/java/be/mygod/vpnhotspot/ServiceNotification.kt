@@ -29,7 +29,7 @@ object ServiceNotification {
             setCategory(Notification.CATEGORY_SERVICE)
             setColor(context.resources.getColor(R.color.colorPrimary, context.theme))
             setContentTitle(context.getText(R.string.notification_tethering_title))
-            setSmallIcon(R.drawable.ic_quick_settings_tile_on)
+            setSmallIcon(R.drawable.ic_route)
             setContentIntent(PendingIntent.getActivity(context, 0,
                 Intent(context, MainActivity::class.java).setPackage(context.packageName),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))

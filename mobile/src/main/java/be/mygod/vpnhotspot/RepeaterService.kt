@@ -328,6 +328,8 @@ class RepeaterService : Service(), CoroutineScope {
 
     private fun updateGroup(value: WifiP2pGroup?) {
         if (value != null) upOnce = true
+        if ((group.value == null) != (value == null)) be.mygod.vpnhotspot.util.AppLog.add("repeater",
+            if (value != null) "Group is up on ${value.`interface`}" else "Group is down")
         group.value = value
         value?.clientList?.let { timeoutMonitor?.onClientsChanged(it.isEmpty()) }
     }

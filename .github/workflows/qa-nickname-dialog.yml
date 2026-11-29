@@ -148,7 +148,7 @@ jobs:
           nav(1); time.sleep(2)
           shot('clients-list')
           log('LIST: '+', '.join(texts()[:14]))
-          if tap_contains('e6:60:0c'):
+          if tap_contains('240 B/s'):
               time.sleep(1)
               shot('client-menu')
               log('MENU: '+', '.join(texts()[:20]))

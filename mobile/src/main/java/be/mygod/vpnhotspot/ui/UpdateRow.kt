@@ -391,7 +391,7 @@ fun UpdateRow() {
         AlertDialog(
             // Closing the dialog never cancels a download. Use the Cancel button for that.
             onDismissRequest = { UpdateController.open.value = false },
-            title = { Text("Check for updates") },
+            title = { Text("Check updates") },
             text = {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     when (val st = s) {
@@ -399,17 +399,15 @@ fun UpdateRow() {
                             CircularProgressIndicator(Modifier.padding(2.dp))
                             Text("Checking for updates...")
                         }
-                        is UpdateState.UpToDate -> Text("You are on the latest version (${st.version}).")
-                        is UpdateState.Available -> Text(
-                            "Version ${st.release.tag.removePrefix("v")} is available (${st.release.size / 1_000_000} MB). " +
-                                "You have $current.")
+                        is UpdateState.UpToDate -> Text("You are on the latest version")
+                        is UpdateState.Available -> Text("A new version is available")
                         is UpdateState.Downloading -> {
                             val f = if (st.total > 0) (st.done.toFloat() / st.total).coerceIn(0f, 1f) else 0f
                             LinearProgressIndicator(progress = { f }, modifier = Modifier.fillMaxWidth())
-                            Text(if (st.total > 0) "Downloading... ${(f * 100).toInt()}%" else "Downloading...")
+                            Text(if (st.total > 0) "Downloading update... ${(f * 100).toInt()}%" else "Downloading update...")
                         }
                         is UpdateState.Ready -> if (AppUpdater.canInstall(context)) {
-                            Text("Downloaded. Android will ask you to confirm the update.")
+                            Text("Ready to install")
                         } else {
                             Text("Android needs your OK before Routify can install updates. Open the settings, " +
                                 "allow installs from Routify and come back. The installer opens by itself.")
@@ -420,7 +418,7 @@ fun UpdateRow() {
             },
             confirmButton = {
                 when (val st = s) {
-                    is UpdateState.Available -> TextButton(onClick = { UpdateController.download(context, st.release) }) { Text("Download and install") }
+                    is UpdateState.Available -> TextButton(onClick = { UpdateController.download(context, st.release) }) { Text("Download") }
                     is UpdateState.Ready -> Column {
                         if (!AppUpdater.canInstall(context)) {
                             TextButton(onClick = { UpdateController.openPermissionSettings(context) }) { Text("Open settings") }
@@ -434,8 +432,7 @@ fun UpdateRow() {
             },
             dismissButton = {
                 if (s is UpdateState.Downloading) {
-                    TextButton(onClick = { UpdateController.cancel(context) }) { Text("Cancel download") }
-                    TextButton(onClick = { UpdateController.open.value = false }) { Text("Hide") }
+                    TextButton(onClick = { UpdateController.cancel(context) }) { Text("Cancel") }
                 } else TextButton(onClick = { UpdateController.open.value = false }) { Text("Close") }
             },
         )

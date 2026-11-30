@@ -106,12 +106,54 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
         connecting = true
         try { XrayController.parsedServer(r.first)?.let { runConnect(it, r.second) } } finally { connecting = false }
     }
+    // Connect to [server], asking for Android's VPN permission first when this device should join the VPN.
+    suspend fun connectWithConsent(server: XrayServer) {
+        try {
+            // The Android VPN permission comes first, before anything is applied or connected.
+            val ask = try { if (XrayController.phoneVpn) PhoneVpn.consentIntent(context) else null } catch (e: Throwable) {
+                XrayController.appendLog("VPN permission check failed: ${e.javaClass.simpleName}"); null }
+            if (ask != null) {
+                val mine: (Boolean) -> Unit = { granted -> scope.launch { connecting = true; try { runConnect(server, granted); addresses = XrayController.hotspotAddresses(); logText = XrayController.crashLog() + XrayController.readLog() } finally { connecting = false } } }
+                afterConsent = mine
+                awaitingServer = selected
+                connecting = true
+                try { vpnConsent.launch(ask) } catch (e: Throwable) {
+                    XrayController.appendLog("VPN permission prompt could not open: ${e.javaClass.simpleName}")
+                    afterConsent = null; awaitingServer = -1
+                    PhoneVpn.setStatus("Android could not show the VPN permission prompt. Sharing works; this device is not on the VPN.")
+                    try { runConnect(server, false) } finally { connecting = false }
+                }
+                // If no answer comes (prompt never shown or lost), carry on without the phone VPN instead of hanging.
+                kotlinx.coroutines.delay(60_000)
+                if (afterConsent === mine) {
+                    afterConsent = null; awaitingServer = -1
+                    XrayController.appendLog("VPN permission: no answer in 60 s, connecting without the phone VPN")
+                    PhoneVpn.setStatus("Android did not answer the VPN permission prompt. Sharing works; tap Connect again to retry the VPN for this device.")
+                    mine(false)
+                }
+            } else { connecting = true; try { runConnect(server, true) } finally { connecting = false } }
+            addresses = XrayController.hotspotAddresses()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            XrayController.appendLog("UI: " + e.stackTraceToString())
+        }
+        logText = XrayController.crashLog() + XrayController.readLog()
+    }
     var editing by remember { mutableStateOf<Int?>(null) }
     editing?.let { ei -> servers.getOrNull(ei)?.let { cur ->
         ServerEditor(cur, running && ei == selected, onClose = { editing = null }, onSave = { updated ->
             links = links.mapIndexed { j, l -> if (j == ei) updated.toLink() else l }
             XrayController.saveLinks(links)
             editing = null
+            // Saving the server in use reconnects the VPN with the new settings.
+            if (running && ei == selected) scope.launch {
+                try {
+                    XrayController.wantConnected = false
+                    XrayController.stop()
+                } catch (e: Throwable) { XrayController.appendLog("UI: " + e.stackTraceToString()) }
+                connectWithConsent(updated)
+            }
         })
     } }
 
@@ -159,33 +201,10 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
                     Button(enabled = !connecting && (running || servers.getOrNull(selected) != null), onClick = {
                         scope.launch {
                             try {
-                                if (running) { XrayController.wantConnected = false; XrayController.stop() }
-                                else servers.getOrNull(selected)?.let { server ->
-                                    // The Android VPN permission comes first, before anything is applied or connected.
-                                    val ask = try { if (XrayController.phoneVpn) PhoneVpn.consentIntent(context) else null } catch (e: Throwable) {
-                                        XrayController.appendLog("VPN permission check failed: ${e.javaClass.simpleName}"); null }
-                                    if (ask != null) {
-                                        val mine: (Boolean) -> Unit = { granted -> scope.launch { connecting = true; try { runConnect(server, granted); addresses = XrayController.hotspotAddresses(); logText = XrayController.crashLog() + XrayController.readLog() } finally { connecting = false } } }
-                                        afterConsent = mine
-                                        awaitingServer = selected
-                                        connecting = true
-                                        try { vpnConsent.launch(ask) } catch (e: Throwable) {
-                                            XrayController.appendLog("VPN permission prompt could not open: ${e.javaClass.simpleName}")
-                                            afterConsent = null; awaitingServer = -1
-                                            PhoneVpn.setStatus("Android could not show the VPN permission prompt. Sharing works; this device is not on the VPN.")
-                                            try { runConnect(server, false) } finally { connecting = false }
-                                        }
-                                        // If no answer comes (prompt never shown or lost), carry on without the phone VPN instead of hanging.
-                                        kotlinx.coroutines.delay(60_000)
-                                        if (afterConsent === mine) {
-                                            afterConsent = null; awaitingServer = -1
-                                            XrayController.appendLog("VPN permission: no answer in 60 s, connecting without the phone VPN")
-                                            PhoneVpn.setStatus("Android did not answer the VPN permission prompt. Sharing works; tap Connect again to retry the VPN for this device.")
-                                            mine(false)
-                                        }
-                                    } else { connecting = true; try { runConnect(server, true) } finally { connecting = false } }
-                                }
-                                addresses = XrayController.hotspotAddresses()
+                                if (running) {
+                                    XrayController.wantConnected = false; XrayController.stop()
+                                    addresses = XrayController.hotspotAddresses()
+                                } else servers.getOrNull(selected)?.let { server -> connectWithConsent(server); return@launch }
                             } catch (e: kotlinx.coroutines.CancellationException) {
                                 throw e
                             } catch (e: Throwable) {

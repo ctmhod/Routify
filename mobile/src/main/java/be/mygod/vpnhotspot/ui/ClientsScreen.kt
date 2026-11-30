@@ -75,6 +75,7 @@ import be.mygod.vpnhotspot.root.daemon.NeighbourState
 import be.mygod.vpnhotspot.ui.theme.VpnHotspotPreviewSurface
 import be.mygod.vpnhotspot.util.formatTimestampNoSeconds
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import java.net.InetAddress
@@ -324,7 +325,8 @@ private fun ClientRow(
         ClientStatsSheet(
             mac = client.macString.lowercase(),
             deviceName = title,
-            stats = stats,
+            initialStats = stats,
+            onRefresh = onQueryStats,
             onDismiss = { statsSheet = null },
         )
     }
@@ -489,15 +491,29 @@ internal suspend fun realStatsQuota(mac: String): StatsQuota? {
 }
 
 @Composable
-private fun ClientStatsSheet(mac: String, deviceName: String, stats: ClientStats, onDismiss: () -> Unit) {
+private fun ClientStatsSheet(mac: String, deviceName: String, initialStats: ClientStats,
+                             onRefresh: suspend () -> ClientStats, onDismiss: () -> Unit) {
     val context = LocalContext.current
+    // The first read is the snapshot taken when the chip was tapped; while the sheet stays open,
+    // re-query every couple of seconds so Sent/Received and the quota bar follow live traffic.
+    var stats by remember { mutableStateOf(initialStats) }
     val v4 = stats.entries.filter {
         it.source == TrafficStatsSource.IPV4 || it.source == TrafficStatsSource.DNS
     }
     val v6 = stats.entries - v4.toSet()
     var quota by remember { mutableStateOf<StatsQuota?>(null) }
     LaunchedEffect(mac) {
-        quota = (statsQuotaProvider ?: ::realStatsQuota)(mac)
+        while (true) {
+            quota = (statsQuotaProvider ?: ::realStatsQuota)(mac)
+            try {
+                stats = onRefresh()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w(e)
+            }
+            delay(2_000)
+        }
     }
     VpnHotspotModalBottomSheet(onDismissRequest = onDismiss) {
         Column(

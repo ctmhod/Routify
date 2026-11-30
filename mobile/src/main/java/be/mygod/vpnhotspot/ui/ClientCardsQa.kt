@@ -7,8 +7,12 @@ import be.mygod.vpnhotspot.client.Client
 import be.mygod.vpnhotspot.client.ClientAddressInfo
 import be.mygod.vpnhotspot.client.ClientViewModel
 import be.mygod.vpnhotspot.room.ClientRecord
+import be.mygod.vpnhotspot.room.ClientStats
+import be.mygod.vpnhotspot.room.ClientStatsEntry
+import be.mygod.vpnhotspot.room.TrafficStatsSource
 import be.mygod.vpnhotspot.root.daemon.NeighbourState
 import java.net.InetAddress
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Throwaway QA helper (lives only on the qa-0352-clients branch, never merged): shows fake
@@ -18,6 +22,27 @@ import java.net.InetAddress
 object ClientCardsQa {
     @Volatile
     var enabled: Boolean = false
+
+    private val statsCalls = AtomicInteger(0)
+
+    fun enable() {
+        enabled = true
+        // Fake Status-sheet counters that grow with every query, so the emulator can verify the
+        // sheet refreshes while it is open.
+        statsProvider = {
+            val n = statsCalls.incrementAndGet()
+            ClientStats(listOf(
+                ClientStatsEntry(
+                    TrafficStatsSource.IPV4,
+                    timestamp = System.currentTimeMillis(),
+                    sentPackets = n * 1_000L,
+                    sentBytes = n * 5L * 1024 * 1024,
+                    receivedPackets = n * 2_000L,
+                    receivedBytes = n * 9L * 1024 * 1024,
+                ),
+            ))
+        }
+    }
 
     private fun fakeClient(mac: String, iface: String, vararg ips: String): Client {
         val client = Client(MacAddress.fromString(mac), iface)

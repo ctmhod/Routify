@@ -66,7 +66,7 @@ object XrayController {
 
     /** DNS server that hotspot clients use while the VPN is on (asked through the tunnel). */
     var dnsServer: String
-        get() = prefs.getString("dns_server", null)?.takeIf { isIpv4(it) } ?: "1.1.1.1"
+        get() = prefs.getString("dns_server", null)?.takeIf { isIpv4(it) } ?: "8.8.8.8"
         set(v) = prefs.edit().putString("dns_server", v).apply()
     fun isIpv4(s: String) = Regex("^((25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])$").matches(s)
     /** On: Connect puts only this device on the VPN and shares nothing (the engine listens on this device only). Implies phoneVpn. */

@@ -152,6 +152,8 @@ jobs:
                   time.sleep(2)
               return any(t==s for t in texts())
           adb('shell settings put global hide_error_dialogs 1')
+          adb('shell settings put global hidden_api_policy_pre_p_apps 1')
+          adb('shell settings put global hidden_api_policy_p_apps 1')
           adb('logcat -c')
           log(adb('install -r /tmp/test-x86_64.apk').strip())
           for p in ['ACCESS_FINE_LOCATION','ACCESS_COARSE_LOCATION','POST_NOTIFICATIONS']:
@@ -265,6 +267,7 @@ jobs:
           fatal=sh("adb logcat -d | grep -E 'FATAL EXCEPTION' | head -3").strip()
           log('CRASH: '+(fatal or 'none'))
           open(f'report-{PFX}.txt','w').write('\n'.join(R))
+          if fatal: raise SystemExit('app crashed - see report')
           PY_EOF
           cat > run.sh <<'SH_EOF'
           python3 test.py

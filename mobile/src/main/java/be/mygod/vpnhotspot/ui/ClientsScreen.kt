@@ -2,6 +2,7 @@ package be.mygod.vpnhotspot.ui
 
 import android.content.Context
 import android.content.res.Configuration
+import android.net.MacAddress
 import android.text.format.Formatter
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
@@ -11,17 +12,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
 import androidx.compose.material3.ElevatedAssistChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -48,10 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
@@ -64,12 +64,15 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import be.mygod.vpnhotspot.R
 import be.mygod.vpnhotspot.client.ClientViewModel
+import be.mygod.vpnhotspot.limits.LimitsEnforcer
+import be.mygod.vpnhotspot.limits.LimitsStore
+import be.mygod.vpnhotspot.limits.OverAction
+import be.mygod.vpnhotspot.limits.ResetRule
 import be.mygod.vpnhotspot.room.ClientStats
 import be.mygod.vpnhotspot.room.TrafficStatsSource
 import be.mygod.vpnhotspot.root.daemon.NeighbourState
 import be.mygod.vpnhotspot.ui.theme.VpnHotspotPreviewSurface
-import be.mygod.vpnhotspot.util.formatTimestamp
-import be.mygod.vpnhotspot.util.toPluralInt
+import be.mygod.vpnhotspot.util.formatTimestampNoSeconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import timber.log.Timber
@@ -157,7 +160,7 @@ fun ClientsScreen(model: ClientViewModel, snackbarHostState: SnackbarHostState) 
                                 }
                             }
                         },
-                        onQueryStats = { model.queryStats(client.mac) },
+                        onQueryStats = { statsProvider?.invoke(client.mac) ?: model.queryStats(client.mac) },
                     )
                 }
             }
@@ -308,35 +311,12 @@ private fun ClientRow(
         )
     }
     statsSheet?.let { stats ->
-        VpnHotspotModalBottomSheet(onDismissRequest = { statsSheet = null }) {
-            val state = rememberLazyListState()
-            val titlePlaceholder = "\uFFFC"
-            val titleText = stringResource(R.string.clients_stats_title, titlePlaceholder)
-            val titlePlaceholderIndex = titleText.indexOf(titlePlaceholder)
-            Text(
-                text = if (titlePlaceholderIndex < 0) {
-                    AnnotatedString(titleText)
-                } else buildAnnotatedString {
-                    append(titleText.substring(0, titlePlaceholderIndex))
-                    append(title)
-                    append(titleText.substring(titlePlaceholderIndex + titlePlaceholder.length))
-                },
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-                style = MaterialTheme.typography.titleLarge,
-            )
-            LazyColumn(
-                state = state,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .nonInteractiveVerticalScrollbar(state.scrollIndicatorState),
-                contentPadding = modalBottomSheetListContentPadding(),
-            ) {
-                item("stats") {
-                    Text(formatClientStats(context, stats))
-                }
-            }
-        }
+        ClientStatsSheet(
+            mac = client.macString.lowercase(),
+            deviceName = title,
+            stats = stats,
+            onDismiss = { statsSheet = null },
+        )
     }
 }
 
@@ -448,75 +428,159 @@ private suspend fun SnackbarHostState.showClientError(e: Exception) {
     showLongSnackbar(e.localizedMessage ?: e.javaClass.name)
 }
 
-private fun formatClientStats(context: Context, stats: ClientStats): AnnotatedString {
-    val resources = context.resources
-    val format = NumberFormat.getIntegerInstance(resources.configuration.locales[0])
-    val sectionTitleStyle = SpanStyle(fontWeight = FontWeight.Bold)
-    return buildAnnotatedString {
-        if (stats.timestamp > 0) append(context.getString(
-            R.string.clients_stats_since,
-            context.formatTimestamp(stats.timestamp),
-        ))
-        for (entry in stats.entries) if (!entry.isEmpty) {
-            if (length > 0) append("\n\n")
-            val sectionStart = length
-            append(context.getString(when (entry.source) {
-                TrafficStatsSource.IPV4 -> R.string.clients_stats_ipv4
-                TrafficStatsSource.DNS -> R.string.clients_stats_dns
-                TrafficStatsSource.NAT66_TCP -> R.string.clients_stats_nat66_tcp
-                TrafficStatsSource.NAT66_UDP -> R.string.clients_stats_nat66_udp
-                TrafficStatsSource.NAT66_ICMPV6 -> R.string.clients_stats_nat66_icmpv6
-            }))
-            addStyle(sectionTitleStyle, sectionStart, length)
-            when (entry.source) {
-                TrafficStatsSource.NAT66_TCP -> {
-                    append(resources.getQuantityString(
-                        R.plurals.clients_stats_connections,
-                        entry.sentPackets.toPluralInt(),
-                        format.format(entry.sentPackets),
-                    ))
-                    append(context.getString(
-                        R.string.clients_stats_sent_bytes,
-                        Formatter.formatFileSize(context, entry.sentBytes),
-                    ))
-                    append(context.getString(
-                        R.string.clients_stats_received_bytes,
-                        Formatter.formatFileSize(context, entry.receivedBytes),
-                    ))
+internal data class StatsQuota(val quotaBytes: Long, val usedBytes: Long?, val rule: ResetRule,
+                               val action: OverAction, val throttle: Long)
+
+/** Quota state for the Stats sheet; the QA build injects a fake provider. */
+internal var statsQuotaProvider: (suspend (String) -> StatsQuota?)? = null
+/** Stats for the Stats sheet; the QA build injects a fake provider. */
+internal var statsProvider: (suspend (MacAddress) -> ClientStats)? = null
+
+internal suspend fun realStatsQuota(mac: String): StatsQuota? {
+    val eff = LimitsStore.effective(mac)
+    if (eff.quota <= 0) return null
+    val used = try {
+        LimitsEnforcer.usedBytes(mac)
+    } catch (e: Exception) {
+        null
+    }
+    return StatsQuota(eff.quota * 1024 * 1024, used, eff.rule, eff.action, eff.throttle)
+}
+
+@Composable
+private fun ClientStatsSheet(mac: String, deviceName: String, stats: ClientStats, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val v4 = stats.entries.filter {
+        it.source == TrafficStatsSource.IPV4 || it.source == TrafficStatsSource.DNS
+    }
+    val v6 = stats.entries - v4.toSet()
+    var quota by remember { mutableStateOf<StatsQuota?>(null) }
+    LaunchedEffect(mac) {
+        quota = (statsQuotaProvider ?: ::realStatsQuota)(mac)
+    }
+    VpnHotspotModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 24.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Stats", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                if (stats.timestamp > 0) Text(
+                    "Since " + context.formatTimestampNoSeconds(stats.timestamp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                deviceName,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            quota?.let { q ->
+                Spacer(Modifier.height(16.dp))
+                val used = q.usedBytes ?: 0
+                val pct = if (q.quotaBytes > 0) (used * 100 / q.quotaBytes).toInt() else 0
+                val nearly = pct >= 90
+                val accent = if (nearly) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Data quota", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "$pct% used",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (nearly) accent else Color.Unspecified,
+                    )
                 }
-                TrafficStatsSource.DNS -> {
-                    append(resources.getQuantityString(
-                        R.plurals.clients_stats_dns_queries,
-                        entry.sentPackets.toPluralInt(),
-                        format.format(entry.sentPackets),
-                        Formatter.formatFileSize(context, entry.sentBytes),
-                    ))
-                    append(resources.getQuantityString(
-                        R.plurals.clients_stats_dns_responses,
-                        entry.receivedPackets.toPluralInt(),
-                        format.format(entry.receivedPackets),
-                        Formatter.formatFileSize(context, entry.receivedBytes),
-                    ))
-                }
-                else -> {
-                    append(resources.getQuantityString(
-                        R.plurals.clients_stats_message_2,
-                        entry.sentPackets.toPluralInt(),
-                        format.format(entry.sentPackets),
-                        Formatter.formatFileSize(context, entry.sentBytes),
-                    ))
-                    append(resources.getQuantityString(
-                        R.plurals.clients_stats_message_3,
-                        entry.receivedPackets.toPluralInt(),
-                        format.format(entry.receivedPackets),
-                        Formatter.formatFileSize(context, entry.receivedBytes),
-                    ))
+                Spacer(Modifier.height(8.dp))
+                LinearProgressIndicator(
+                    progress = { (used.toFloat() / q.quotaBytes.toFloat()).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = accent,
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth()) {
+                    Text(
+                        "${Formatter.formatFileSize(context, used)} of " +
+                                Formatter.formatFileSize(context, q.quotaBytes),
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        if (nearly) when (q.action) {
+                            OverAction.THROTTLE -> "Slows to ${q.throttle} kB/s when used up"
+                            OverAction.BLOCK -> "Blocked when used up"
+                        } else "Resets " + q.rule.label.lowercase(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                StatsCard(
+                    "\u25B2 Sent",
+                    v4.sumOf { it.sentBytes } + v6.sumOf { it.sentBytes },
+                    v4.sumOf { it.sentBytes },
+                    v6.sumOf { it.sentBytes },
+                    stats.entries.sumOf { it.sentPackets },
+                    Modifier.weight(1f),
+                )
+                StatsCard(
+                    "\u25BC Received",
+                    v4.sumOf { it.receivedBytes } + v6.sumOf { it.receivedBytes },
+                    v4.sumOf { it.receivedBytes },
+                    v6.sumOf { it.receivedBytes },
+                    stats.entries.sumOf { it.receivedPackets },
+                    Modifier.weight(1f),
+                )
+            }
         }
-        if (length == 0) append(context.getString(R.string.clients_stats_empty))
     }
 }
+
+@Composable
+private fun StatsCard(title: String, total: Long, v4: Long, v6: Long, packets: Long,
+                      modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val format = NumberFormat.getIntegerInstance(context.resources.configuration.locales[0])
+    Card(modifier) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            val totalText = Formatter.formatFileSize(context, total)
+            val split = totalText.lastIndexOf(' ')
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    if (split > 0) totalText.substring(0, split) else totalText,
+                    style = MaterialTheme.typography.headlineLarge,
+                )
+                if (split > 0) Text(
+                    " " + totalText.substring(split + 1),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            StatsLine("IPv4", Formatter.formatFileSize(context, v4))
+            StatsLine("IPv6", Formatter.formatFileSize(context, v6))
+            StatsLine("Packets", format.format(packets))
+        }
+    }
+}
+
+@Composable
+private fun StatsLine(label: String, value: String) {
+    Row(Modifier.fillMaxWidth()) {
+        Text(
+            label,
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(value, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
 
 @Preview(name = "Clients", showBackground = true, widthDp = 420, heightDp = 720)
 @Preview(

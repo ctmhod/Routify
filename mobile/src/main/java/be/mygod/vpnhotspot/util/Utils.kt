@@ -114,6 +114,10 @@ fun Context.formatTimestamp(timestamp: Long) = DateFormat.getInstanceForSkeleton
     if (android.text.format.DateFormat.is24HourFormat(this)) "yMdHmsSSS" else "yMdahmsSSS",
     resources.configuration.locales[0]).format(Date(timestamp))
 
+fun Context.formatTimestampNoSeconds(timestamp: Long) = DateFormat.getInstanceForSkeleton(
+    if (android.text.format.DateFormat.is24HourFormat(this)) "yMdHm" else "yMdahm",
+    resources.configuration.locales[0]).format(Date(timestamp))
+
 fun broadcastReceiver(receiver: (Context, Intent) -> Unit) = object : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) = receiver(context, intent)
 }

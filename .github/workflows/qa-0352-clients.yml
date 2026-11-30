@@ -132,6 +132,7 @@ jobs:
                   if m:
                       a=list(map(int,m.groups())); out.append((n.get('text',''),n.get('content-desc',''),a))
               os.remove('ui.xml'); return out
+          def texts(): return [t for t,d,b in nodes() if t]
           SZ=re.search(r'(\d+)x(\d+)',adb('shell wm size')); W,H=int(SZ.group(1)),int(SZ.group(2))
           log(f'SCREEN {W}x{H}')
           def nav(i): adb(f'shell input tap {int(W*(0.125+0.25*i))} {int(H*0.885)}'); time.sleep(3)

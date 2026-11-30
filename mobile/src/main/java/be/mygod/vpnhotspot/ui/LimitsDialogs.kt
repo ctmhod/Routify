@@ -14,6 +14,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import be.mygod.vpnhotspot.R
 import be.mygod.vpnhotspot.limits.Defaults
@@ -101,6 +103,7 @@ private fun <T : Any> SegmentedChoices(
     options: List<Pair<T, String>>,
     selected: T,
     onSelect: (T) -> Unit,
+    smallLabels: Boolean = false,
 ) {
     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
         options.forEachIndexed { index, (value, label) ->
@@ -110,7 +113,11 @@ private fun <T : Any> SegmentedChoices(
                 shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
                 // No checkmark: the fill already marks the selection and the icon truncated long labels.
                 icon = {},
-            ) { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            ) {
+                // 4-option rows need a smaller label so "Manual" fits without ellipsis.
+                Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    fontSize = if (smallLabels) 12.sp else LocalTextStyle.current.fontSize)
+            }
         }
     }
 }
@@ -184,6 +191,7 @@ fun ClientLimitsDialog(mac: String, deviceName: String, onDismiss: () -> Unit) {
                         ResetRule.MONTHLY to "Month",
                     ),
                     rule,
+                    smallLabels = true,
                 ) { rule = it }
                 Text(
                     "When used up",

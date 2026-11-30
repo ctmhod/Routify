@@ -129,7 +129,7 @@ fun SettingsScreen(snackbarHostState: SnackbarHostState) {
     }
     val autoStart by if (inspectionMode) {
         remember { mutableStateOf(false) }
-    } else rememberPreferenceBoolean(BootReceiver.KEY, false)
+    } else rememberPreferenceBoolean(BootReceiver.KEY, true)
     val useSystemTempHotspot by if (inspectionMode) {
         remember { mutableStateOf(false) }
     } else rememberPreferenceBoolean(LocalOnlyHotspotService.KEY_USE_SYSTEM, false)

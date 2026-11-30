@@ -242,6 +242,8 @@ fun VpnHotspotApp(clientViewModel: ClientViewModel) {
                     ?: remember { mutableStateOf(null) }
                 val repeaterGroup by (repeaterBinder?.group)?.collectAsStateWithLifecycle(null)
                     ?: remember { mutableStateOf(null) }
+                val repeaterRetry by (repeaterBinder?.retry)?.collectAsStateWithLifecycle(0)
+                    ?: remember { mutableStateOf(0) }
                 RootDestinationScaffold(
                     title = R.string.app_name,
                     selectedDestination = RootDestination.Tethering,
@@ -259,6 +261,7 @@ fun VpnHotspotApp(clientViewModel: ClientViewModel) {
                         tetherStates,
                         tetheringServiceState,
                         interfaceRefreshVersion = tetheringInterfaceRefreshVersion,
+                        repeaterRetry = repeaterRetry,
                         onRefresh = { tetheringInterfaceRefreshVersion++ },
                         onConfigureRepeater = {
                             if (apConfigurationJob == null) {

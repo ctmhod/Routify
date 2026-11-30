@@ -120,6 +120,7 @@ fun TetheringScreen(
     tetherStates: TetherStates,
     tetheringServiceState: TetheringServiceState,
     interfaceRefreshVersion: Int = 0,
+    repeaterRetry: Int = 0,
     onRefresh: () -> Unit = {},
     onConfigureRepeater: () -> Unit,
     onConfigureTemporaryHotspot: (() -> Unit)?,
@@ -273,6 +274,7 @@ fun TetheringScreen(
                                 // The group details can arrive late. If Android already lists the Wi-Fi Direct interface as a hotspot, say it is running.
                                 val p2p = tetherStates.localOnly.firstOrNull { it.startsWith("p2p") }
                                 AnnotatedString(if (p2p != null) "Running on $p2p. Waiting for the connection details." else
+                                    if (repeaterRetry > 0) "Starting the group... Trying again (try $repeaterRetry of 8)." else
                                     "Starting the group... It is created again by itself if it drops.")
                             } else repeaterSummary(context, repeaterGroup, ifaceLookup, linkStyles),
                             checked = active,

@@ -1,0 +1,41 @@
+name: QA crash check v0.3.53 (throwaway)
+on:
+  push:
+    branches: [crash-0353]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  crash:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Download released APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir apks
+          gh release download v0.3.52 -R ctmhod/Routify -p '*x86_64.apk' -D apks/old
+          gh release download v0.3.53 -R ctmhod/Routify -p '*x86_64.apk' -D apks/new
+          ls -l apks/*
+      - name: Crash check
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -memory 3072
+          disable-animations: true
+          script: bash .github/qa-crash.sh
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crash-out
+          path: crash-out

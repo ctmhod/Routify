@@ -180,6 +180,9 @@ jobs:
           - Limits dialog: centered and simpler, with Reset and When used up pickers, your own "slow to" speed, and a Reset usage button.
           - Stats: a new sheet with Sent and Received cards, and a Data quota bar that turns red when the quota is nearly used up.
           - Nickname dialog: OK and Cancel on one row, vendor suggestion removed.
+          - VPN page: new look - status pill, servers card and an error log card, all on one screen.
+          - Edit server: cleaner screen with grouped fields; saving the server in use applies the changes and reconnects the VPN.
+          - VPN: no more stuck connecting or stopping; every wait now has a timeout.
           - VPN: the per-device VPN switch is gone; the Settings choice "What Connect covers" decides for every device.
           - Includes everything from v0.3.51 and before it.
           - Needs Android 10 or newer.

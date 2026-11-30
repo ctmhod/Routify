@@ -227,7 +227,6 @@
     <string name="clients_popup_stats">Stats…</string>
     <string name="clients_mac_lookup_unexpected_error">Server returned error for %1$s: %2$s</string>
     <string name="clients_nickname_title">Nickname for %s</string>
-    <string name="clients_nickname_set_to_vendor">← 🏳️‍🌈 Vendor</string>
     <string name="clients_stats_title">Stats for %1$s</string>
     <string name="clients_stats_empty">No traffic recorded</string>
     <string name="clients_stats_since">Since %1$s</string>

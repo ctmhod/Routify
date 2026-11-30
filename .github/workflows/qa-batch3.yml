@@ -94,6 +94,11 @@ jobs:
           ls -l mobile/build/outputs/apk/release/
           cp mobile/build/outputs/apk/release/*x86_64*.apk /tmp/test-x86_64.apk
 
+      - name: Download previous release for the upgrade test
+        run: |
+          curl -fsSL -o /tmp/old-x86_64.apk https://github.com/ctmhod/Routify/releases/download/v0.3.54/Routify-v0.3.54-x86_64.apk
+          ls -l /tmp/old-x86_64.apk
+
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -152,7 +157,12 @@ jobs:
           adb('shell settings put global hidden_api_policy_pre_p_apps 1')
           adb('shell settings put global hidden_api_policy_p_apps 1')
           adb('logcat -c')
+          if os.environ.get('OLD') and os.path.exists('/tmp/old-x86_64.apk'):
+              log('UPGRADE: old install = '+adb('install -r /tmp/old-x86_64.apk').strip())
+              adb('shell am start -W -n app.routify/be.mygod.vpnhotspot.MainActivity'); time.sleep(8)
+              log('UPGRADE: old version = '+adb('shell dumpsys package app.routify | grep versionName').strip())
           log(adb('install -r /tmp/test-x86_64.apk').strip())
+          if os.environ.get('OLD'): log('UPGRADE: new version = '+adb('shell dumpsys package app.routify | grep versionName').strip())
           for p in ['ACCESS_FINE_LOCATION','ACCESS_COARSE_LOCATION','POST_NOTIFICATIONS']:
               adb('shell pm grant app.routify android.permission.'+p)
           adb('shell am force-stop app.routify')
@@ -329,7 +339,7 @@ jobs:
           target: google_apis
           profile: pixel_5
           disable-animations: true
-          script: PFX=api29 bash run.sh
+          script: OLD=1 PFX=api29 bash run.sh
 
       - name: Upload test output
         if: always()

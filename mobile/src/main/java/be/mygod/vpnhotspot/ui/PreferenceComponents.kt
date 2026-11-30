@@ -8,6 +8,8 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -192,6 +194,8 @@ fun CompactSettingsColumn(
     Layout(
         modifier = modifier
             .fillMaxSize()
+            // Normal scrolling when the rows do not fit; Compose draws no scrollbar here.
+            .verticalScroll(rememberScrollState())
             .padding(contentPadding),
         content = { for (child in scope.children) child() },
     ) { measurables, constraints ->

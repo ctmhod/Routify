@@ -257,7 +257,11 @@ object LimitsEnforcer {
         val m = HashMap<String, LongArray>()
         try {
             val o = JSONObject(app.pref.getString(KEY_TOTALS, null) ?: "{}")
-            for (k in o.keys()) { val a = o.getJSONArray(k); m[k] = longArrayOf(a.getLong(0), a.getLong(1)) }
+            for (k in o.keys()) {
+                val a = o.getJSONArray(k)
+                // [upload bytes, download bytes, upload packets, download packets, counting since]; older saves have only the first two
+                m[k] = LongArray(5) { i -> if (i < a.length()) a.getLong(i) else 0L }
+            }
         } catch (e: Exception) { Timber.w(e) }
         totals = m
         m
@@ -266,13 +270,20 @@ object LimitsEnforcer {
     @Synchronized
     private fun saveTotals() {
         val o = JSONObject()
-        for ((k, v) in loadTotals()) o.put(k, org.json.JSONArray().put(v[0]).put(v[1]))
+        for ((k, v) in loadTotals()) o.put(k, org.json.JSONArray().put(v[0]).put(v[1]).put(v[2]).put(v[3]).put(v[4]))
         app.pref.edit().putString(KEY_TOTALS, o.toString()).apply()
     }
 
     /** Upload plus download bytes counted for this client since Routify started counting it. */
     @Synchronized
     private fun totalBytes(mac: String): Long = loadTotals()[mac.lowercase()]?.let { it[0] + it[1] } ?: 0L
+
+    /**
+     * What Routify itself counted for this client (all IPv4 traffic, also what Xray takes over): upload bytes, download bytes,
+     * upload packets, download packets and the time counting started. Null when nothing was counted yet.
+     */
+    @Synchronized
+    fun statsFor(mac: String): LongArray? = loadTotals()[mac.lowercase()]?.takeIf { it[0] + it[1] + it[2] + it[3] > 0 }?.copyOf()
 
     /** Bytes used in the current period, or null if the period has not started yet. */
     suspend fun usedBytes(mac: String): Long? {
@@ -366,12 +377,12 @@ object LimitsEnforcer {
     }
 
     /** ip -> bytes from the lines of `iptables -L -nvx` output; the address is the source (upload chain) or destination column. */
-    private fun parseCounters(text: String, source: Boolean): Map<String, Long> {
+    private fun parseCounters(text: String, source: Boolean, column: Int = 1): Map<String, Long> {
         val r = HashMap<String, Long>()
         for (line in text.lines()) {
             val t = line.trim().split(Regex("\\s+"))
             if (t.size < 9 || t[0].toLongOrNull() == null) continue
-            val bytes = t[1].toLongOrNull() ?: continue
+            val bytes = t[column].toLongOrNull() ?: continue
             val ip = if (source) t[7] else t[8]
             r[ip] = (r[ip] ?: 0L) + bytes
         }
@@ -397,20 +408,25 @@ object LimitsEnforcer {
             val up = parseCounters(inText, true)
             val down = parseCounters(outText, false)
             val elapsed = (readAt - lastRead).coerceAtLeast(1)
+            val upPackets = parseCounters(inText, true, 0)
+            val downPackets = parseCounters(outText, false, 0)
             val perMac = HashMap<String, LongArray>()
             for ((ip, mac) in installedIps) {
-                val a = perMac.getOrPut(mac) { LongArray(2) }
+                val a = perMac.getOrPut(mac) { LongArray(4) }
                 a[0] += up[ip] ?: 0L
                 a[1] += down[ip] ?: 0L
+                a[2] += upPackets[ip] ?: 0L
+                a[3] += downPackets[ip] ?: 0L
             }
             synchronized(this) {
                 val t = loadTotals()
                 for ((mac, a) in perMac) {
-                    val cur = t.getOrPut(mac) { LongArray(2) }
-                    cur[0] += a[0]; cur[1] += a[1]
+                    val cur = t.getOrPut(mac) { LongArray(5) }
+                    for (i in 0..3) cur[i] += a[i]
+                    if (cur[4] == 0L) cur[4] = readAt
                 }
             }
-            if (perMac.any { it.value[0] + it.value[1] > 0 }) saveTotals()
+            if (perMac.any { it.value.sum() > 0 }) saveTotals()
             ratesState.value = perMac.mapValues { (_, a) -> Rate(a[0] * 1000 / elapsed, a[1] * 1000 / elapsed) }
         } else if (installedIps.isEmpty()) ratesState.value = emptyMap()
         lastRead = readAt

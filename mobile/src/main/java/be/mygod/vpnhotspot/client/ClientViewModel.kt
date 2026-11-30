@@ -33,6 +33,8 @@ import be.mygod.vpnhotspot.net.wifi.apInstanceIdentifierOrNull
 import be.mygod.vpnhotspot.room.AppDatabase
 import be.mygod.vpnhotspot.room.ClientRecord
 import be.mygod.vpnhotspot.room.ClientStats
+import be.mygod.vpnhotspot.room.ClientStatsEntry
+import be.mygod.vpnhotspot.room.TrafficStatsSource
 import be.mygod.vpnhotspot.room.TrafficRecord
 import be.mygod.vpnhotspot.root.RootManager
 import be.mygod.vpnhotspot.limits.LimitsEnforcer
@@ -375,7 +377,15 @@ class ClientViewModel : ViewModel(), DefaultLifecycleObserver {
     }
 
     suspend fun queryStats(mac: MacAddress): ClientStats = withContext(Dispatchers.IO) {
-        AppDatabase.instance.trafficRecordDao.queryStats(mac)
+        val daemon = AppDatabase.instance.trafficRecordDao.queryStats(mac)
+        // The daemon only counts traffic that is forwarded by the kernel. Everything Xray takes over (VPN and proxy mode)
+        // never shows there, so the IPv4 totals come from Routify's own counters, the same ones the live speed and quota use.
+        // IPv6 entries still come from the daemon.
+        val own = be.mygod.vpnhotspot.limits.LimitsEnforcer.statsFor(mac.toString()) ?: return@withContext daemon
+        ClientStats(listOf(ClientStatsEntry(
+            source = TrafficStatsSource.IPV4, timestamp = own[4],
+            sentPackets = own[2], sentBytes = own[0], receivedPackets = own[3], receivedBytes = own[1],
+        )) + daemon.entries.filter { it.source != TrafficStatsSource.IPV4 && it.source != TrafficStatsSource.DNS })
     }
 
     fun performMacLookup(mac: MacAddress, explicit: Boolean = false) = MacLookup.perform(viewModelScope, mac, explicit)

@@ -11,6 +11,11 @@ adb logcat -c
 adb shell am start -W -n $PK/be.mygod.vpnhotspot.MainActivity >/dev/null; sleep 15; shot tethering
 adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml rp-out/tethering.xml >/dev/null 2>&1
 grep -qi "Repeater" rp-out/tethering.xml && log "PASS Tethering page with Repeater row shown" || log "NOTE no Repeater row (no Wi-Fi Direct on emulator)"
+# Tethering page: normal scrolling, no scrollbar
+adb shell input swipe $((W/2)) $((H*3/4)) $((W/2)) $((H/4)) 400; sleep 2; shot tethering-scrolled
+adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml rp-out/tethering-scrolled.xml >/dev/null 2>&1
+grep -qi 'Static IP\|Advanced' rp-out/tethering-scrolled.xml && log 'PASS bottom of Tethering page reachable by scrolling' || log 'NOTE bottom rows not seen after scroll (page may fit)'
+adb shell input swipe $((W/2)) $((H/4)) $((W/2)) $((H*3/4)) 400; sleep 2
 # tap the real Repeater switch (node with content-desc Repeater and checkable)
 python3 - <<'PY' > rp-out/rep.xy
 import re

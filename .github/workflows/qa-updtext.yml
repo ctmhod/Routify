@@ -153,7 +153,7 @@ jobs:
           ROUTIFY_KEYSTORE_PATH: ${{ runner.temp }}/routify-release.p12
           ROUTIFY_KEY_PASSWORD: ${{ secrets.ROUTIFY_KEY_PASSWORD }}
         run: |
-          sed -i 's/versionName = "0.3.54"/versionName = "0.0.1"/' mobile/build.gradle.kts
+          sed -i 's/versionName = "0.3.54"/versionName = "0.0.1"/;s/versionCode = 35400/versionCode = 100/' mobile/build.gradle.kts
           ./gradlew assembleRelease --no-daemon -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
           mkdir out-old1 && cp mobile/build/outputs/apk/release/*x86_64*.apk out-old1/
 

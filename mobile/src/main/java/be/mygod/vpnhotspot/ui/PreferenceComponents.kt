@@ -114,18 +114,15 @@ fun rememberDialogFocusRequester(enabled: Boolean = true): FocusRequester {
     return focusRequester
 }
 
+/** Routify draws no scrollbar anywhere. Scrolling itself is unchanged. Kept as one switch so every screen and dialog stays consistent. */
 @Composable
-fun Modifier.nonInteractiveVerticalScrollbar(state: ScrollIndicatorState?) = state?.let {
-    nonInteractiveScrollbar(
-        state = it,
-        orientation = Orientation.Vertical,
-    )
-} ?: this
+@Suppress("UNUSED_PARAMETER")
+fun Modifier.nonInteractiveVerticalScrollbar(state: ScrollIndicatorState?) = this
 
 @Composable
 fun SettingsList(
     modifier: Modifier = Modifier,
-    showScrollbar: Boolean = true,
+    showScrollbar: Boolean = false,
     contentPadding: PaddingValues = PaddingValues(vertical = 8.dp),
     content: LazyListScope.() -> Unit,
 ) {

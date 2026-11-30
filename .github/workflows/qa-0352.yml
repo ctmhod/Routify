@@ -252,7 +252,7 @@ jobs:
               first=int(fc.split(':',1)[0])
               log('CRASH CONTEXT:\n'+sh(f"sed -n '{max(1,first-2)},{first+30}p' logcat-{PFX}.txt").strip())
           open(f'report-{PFX}.txt','w').write('\n'.join(R))
-PY_EOF
+          PY_EOF
           cat > run.sh <<'SH_EOF'
           python3 test.py
           SH_EOF

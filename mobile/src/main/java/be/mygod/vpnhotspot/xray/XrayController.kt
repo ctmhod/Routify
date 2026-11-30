@@ -771,12 +771,30 @@ object XrayController {
     /** [ifaces] are the active hotspot interfaces whose clients get proxied. */
     suspend fun start(server: XrayServer, ifaces: Collection<String>) {
         try {
-            startInner(server, ifaces)
+            // A wedged root shell (or an iptables lock that never frees) must not leave the page on "Starting..."
+            // forever with the button disabled, so the whole start is bounded and a timeout cleans up.
+            kotlinx.coroutines.withTimeout(120_000L) { startInner(server, ifaces) }
+        } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+            appendLog("Connect took too long; cleaning up so the next try starts fresh")
+            cleanupAfterTimeout()
+            _running.value = false
+            _message.value = "Connecting took too long and was stopped. Tap Connect to try again."
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Throwable) {
             fail("Connect failed", e)
         }
+    }
+
+    /** Best-effort cleanup after a timed-out start: run the stop script and mark the VPN stopped. */
+    private suspend fun cleanupAfterTimeout() {
+        try {
+            kotlinx.coroutines.withTimeout(30_000L) {
+                RootManager.use { it.execute(RunShell(stopScript(dir.absolutePath) +
+                    "\necho stopped > ${dir.absolutePath}/state; chmod a+r ${dir.absolutePath}/state")) }
+            }
+        } catch (_: Throwable) { }
+        try { File(dir, "state").writeText("stopped") } catch (_: Throwable) { }
     }
 
     /** Never let a failure reach the UI thread: show a short message and keep a redacted log. */
@@ -809,14 +827,14 @@ object XrayController {
         val cfg = android.util.Base64.encodeToString(config(resolved).toByteArray(), android.util.Base64.NO_WRAP)
         val d = dir.absolutePath
         val rules = ifaces.joinToString("\n") { i ->
-            "iptables -w -t nat -I PREROUTING -i ${quote(i)} -j $CHAIN"
+            "iptables -w 30 -t nat -I PREROUTING -i ${quote(i)} -j $CHAIN"
         }
         val udpJumps = ifaces.joinToString("\n") { i ->
-            "iptables -w -t mangle -I PREROUTING -i ${quote(i)} -p udp -j $UCHAIN"
+            "iptables -w 30 -t mangle -I PREROUTING -i ${quote(i)} -p udp -j $UCHAIN"
         }
         val unapply = """
-            iptables -w -t nat -S PREROUTING 2>/dev/null | grep -E -- "-j $CHAIN" | sed 's/^-A/iptables -w -t nat -D/' | while read -r l; do sh -c "${'$'}l"; done
-            iptables -w -t mangle -S PREROUTING 2>/dev/null | grep -E -- "-j $UCHAIN" | sed 's/^-A/iptables -w -t mangle -D/' | while read -r l; do sh -c "${'$'}l"; done
+            iptables -w 30 -t nat -S PREROUTING 2>/dev/null | grep -E -- "-j $CHAIN" | sed 's/^-A/iptables -w 30 -t nat -D/' | while read -r l; do sh -c "${'$'}l"; done
+            iptables -w 30 -t mangle -S PREROUTING 2>/dev/null | grep -E -- "-j $UCHAIN" | sed 's/^-A/iptables -w 30 -t mangle -D/' | while read -r l; do sh -c "${'$'}l"; done
         """.trimIndent()
         val applyText = unapply + "\n" + rules + "\nif [ \"\$(cat $d/udp 2>/dev/null)\" = yes ]; then\n" + udpJumps + "\nfi\necho running > $d/state\n"
         val unapplyText = unapply + "\necho waiting > $d/state\n"
@@ -842,28 +860,28 @@ object XrayController {
             rm -f $d/nosup $d/restarts
             ${'$'}S nohup sh $d/supervise.sh > $d/super.log 2>&1 &
             echo ${'$'}! > $d/sup.pid
-            iptables -w -t nat -N $CHAIN
-            iptables -w -t nat -A $CHAIN -p udp --dport 53 -j REDIRECT --to-ports $DNS_PORT
-            iptables -w -t nat -A $CHAIN -m mark --mark 0x1000000/0x1000000 -j RETURN
+            iptables -w 30 -t nat -N $CHAIN
+            iptables -w 30 -t nat -A $CHAIN -p udp --dport 53 -j REDIRECT --to-ports $DNS_PORT
+            iptables -w 30 -t nat -A $CHAIN -m mark --mark 0x1000000/0x1000000 -j RETURN
             for n in 10.0.0.0/8 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.168.0.0/16 224.0.0.0/4; do
-              iptables -w -t nat -A $CHAIN -d ${'$'}n -j RETURN
+              iptables -w 30 -t nat -A $CHAIN -d ${'$'}n -j RETURN
             done
-            iptables -w -t nat -A $CHAIN -p tcp -j REDIRECT --to-ports $TCP_PORT
+            iptables -w 30 -t nat -A $CHAIN -p tcp -j REDIRECT --to-ports $TCP_PORT
             # The redirect rules are added by apply.sh only after the server has passed a test (see below).
             # UDP (games, calls, QUIC) through TPROXY. Needs kernel support; if missing, UDP stays direct as before.
             echo no > $d/udp
-            if iptables -w -t mangle -N $UCHAIN 2>/dev/null; then
-              iptables -w -t mangle -A $UCHAIN -m mark --mark 0x1000000/0x1000000 -j RETURN
-              iptables -w -t mangle -A $UCHAIN -p udp --dport 53 -j RETURN
+            if iptables -w 30 -t mangle -N $UCHAIN 2>/dev/null; then
+              iptables -w 30 -t mangle -A $UCHAIN -m mark --mark 0x1000000/0x1000000 -j RETURN
+              iptables -w 30 -t mangle -A $UCHAIN -p udp --dport 53 -j RETURN
               for n in 10.0.0.0/8 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.168.0.0/16 224.0.0.0/4 255.255.255.255/32; do
-                iptables -w -t mangle -A $UCHAIN -d ${'$'}n -j RETURN
+                iptables -w 30 -t mangle -A $UCHAIN -d ${'$'}n -j RETURN
               done
-              if iptables -w -t mangle -A $UCHAIN -p udp -j TPROXY --on-port $UDP_PORT --tproxy-mark $TMARK/$TMARK 2>/dev/null; then
+              if iptables -w 30 -t mangle -A $UCHAIN -p udp -j TPROXY --on-port $UDP_PORT --tproxy-mark $TMARK/$TMARK 2>/dev/null; then
                 ip rule add fwmark $TMARK/$TMARK lookup 200 pref 90 2>/dev/null
                 ip route add local 0.0.0.0/0 dev lo table 200 2>/dev/null
                 echo yes > $d/udp
               else
-                iptables -w -t mangle -F $UCHAIN; iptables -w -t mangle -X $UCHAIN
+                iptables -w 30 -t mangle -F $UCHAIN; iptables -w 30 -t mangle -X $UCHAIN
               fi
             fi
             echo waiting > $d/state
@@ -910,8 +928,15 @@ object XrayController {
         }
         try { XrayService.stop() } catch (_: Throwable) { }
         try {
-            RootManager.use { it.execute(RunShell(stopScript(dir.absolutePath) + "\necho stopped > ${dir.absolutePath}/state; chmod a+r ${dir.absolutePath}/state")) }
-            refresh()
+            kotlinx.coroutines.withTimeout(45_000L) {
+                RootManager.use { it.execute(RunShell(stopScript(dir.absolutePath) + "\necho stopped > ${dir.absolutePath}/state; chmod a+r ${dir.absolutePath}/state")) }
+                refresh()
+            }
+        } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+            // The root cleanup is wedged; do not leave the page stuck on a dead Disconnect.
+            appendLog("Disconnect took too long; the leftover state cleans itself up on the next connect")
+            _running.value = false
+            _message.value = "Stopped"
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -920,15 +945,15 @@ object XrayController {
     }
 
     private fun stopScript(d: String) = """
-        iptables -w -t mangle -S PREROUTING 2>/dev/null | grep -E "$UCHAIN" | sed 's/^-A/iptables -w -t mangle -D/' | while read -r l; do sh -c "${'$'}l"; done
-        iptables -w -t mangle -F $UCHAIN 2>/dev/null
-        iptables -w -t mangle -X $UCHAIN 2>/dev/null
+        iptables -w 30 -t mangle -S PREROUTING 2>/dev/null | grep -E "$UCHAIN" | sed 's/^-A/iptables -w 30 -t mangle -D/' | while read -r l; do sh -c "${'$'}l"; done
+        iptables -w 30 -t mangle -F $UCHAIN 2>/dev/null
+        iptables -w 30 -t mangle -X $UCHAIN 2>/dev/null
         while ip rule del fwmark $TMARK/$TMARK lookup 200 2>/dev/null; do :; done
         ip route flush table 200 2>/dev/null
-        while iptables -w -t nat -D PREROUTING -p tcp -j $CHAIN 2>/dev/null; do :; done
-        iptables -w -t nat -S PREROUTING | grep -E "$CHAIN|--to-ports $DNS_PORT" | sed 's/^-A/iptables -w -t nat -D/' | while read -r l; do sh -c "${'$'}l"; done
-        iptables -w -t nat -F $CHAIN 2>/dev/null
-        iptables -w -t nat -X $CHAIN 2>/dev/null
+        while iptables -w 30 -t nat -D PREROUTING -p tcp -j $CHAIN 2>/dev/null; do :; done
+        iptables -w 30 -t nat -S PREROUTING | grep -E "$CHAIN|--to-ports $DNS_PORT" | sed 's/^-A/iptables -w 30 -t nat -D/' | while read -r l; do sh -c "${'$'}l"; done
+        iptables -w 30 -t nat -F $CHAIN 2>/dev/null
+        iptables -w 30 -t nat -X $CHAIN 2>/dev/null
         touch $d/nosup
         [ -f $d/sup.pid ] && kill ${'$'}(cat $d/sup.pid) 2>/dev/null
         rm -f $d/sup.pid

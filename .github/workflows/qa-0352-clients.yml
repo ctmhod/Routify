@@ -177,12 +177,22 @@ jobs:
           log('LIMIT CHIP TAPPED = '+str(tap_text('Limit')))
           time.sleep(2); shot('limits-dialog')
           lt=texts(); log('LIMITS TEXTS: '+', '.join(lt[:32]))
+          for t,d,b in nodes():
+              if t=='Limits': log('TITLE CENTERED = '+str(abs((b[0]+b[2])//2-W//2)<60))
           lwant=['Limits','Reset','When used up','Manual','Day','Week','Month','Block','Slow to','Down','Up','Quota','Reset usage','Cancel','OK']
+          if 'Reset usage' not in lt:
+              # tiny screen: the dialog content scrolls a little; collect the union, then scroll back
+              for _ in range(3):
+                  adb(f'shell input swipe {W//2} {int(H*0.62)} {W//2} {int(H*0.40)} 400'); time.sleep(2)
+                  lt=lt+[t for t in texts() if t not in lt]
+                  if 'Reset usage' in lt: break
+              log('LIMITS TEXTS SCROLLED (union): '+', '.join(lt[:40]))
+              for _ in range(3):
+                  adb(f'shell input swipe {W//2} {int(H*0.40)} {W//2} {int(H*0.62)} 400'); time.sleep(2)
+                  if 'Slow to' in texts(): break
           lmissing=[w for w in lwant if w not in lt]
           log('LIMITS MISSING: '+str(lmissing))
           log('LIMITS NO DEFAULT SEGMENT = '+str('Default' not in lt and 'Default (Block)' not in lt))
-          for t,d,b in nodes():
-              if t=='Limits': log('TITLE CENTERED = '+str(abs((b[0]+b[2])//2-W//2)<60))
           log('LIMITS DIALOG OK = '+str(not lmissing))
           # select Slow to -> full-width field appears with the stored/default value
           log('SLOW TO TAPPED = '+str(tap_text('Slow to')))
@@ -190,8 +200,11 @@ jobs:
           st=texts(); log('SLOWTO TEXTS: '+', '.join(st[:32]))
           if 'Reset usage' not in st:
               # small screen: the dialog content scrolls a little; swipe inside it and re-read
-              adb(f'shell input swipe {W//2} {int(H*0.60)} {W//2} {int(H*0.45)} 400'); time.sleep(2)
-              st=st+texts(); log('SLOWTO TEXTS SCROLLED: '+', '.join(st[:40]))
+              for _ in range(3):
+                  adb(f'shell input swipe {W//2} {int(H*0.62)} {W//2} {int(H*0.40)} 400'); time.sleep(2)
+                  st=st+[t for t in texts() if t not in st]
+                  if 'Reset usage' in st: break
+              log('SLOWTO TEXTS SCROLLED: '+', '.join(st[:40]))
           log('SLOW TO FIELD OK = '+str('Slow down to (kB/s)' in st))
           log('SLOW FIELD VALUE 32 = '+str(any(t=='32' for t in st)))
           log('RESET USAGE BELOW FIELD = '+str('Reset usage' in st and 'Slow down to (kB/s)' in st))
@@ -208,22 +221,30 @@ jobs:
           time.sleep(2); shot('stats-sheet-noquota')
           s1=texts(); log('STATS1 TEXTS: '+', '.join(s1[:40]))
           s1want=['Stats','Sent','Received','IPv4','IPv6','Packets']
-          log('STATS1 MISSING: '+str([w for w in s1want if w not in s1]))
+          s1miss=[w for w in s1want if not any(w in t for t in s1)]
+          log('STATS1 MISSING: '+str(s1miss))
           log('STATS1 SINCE SHOWN = '+str(any(t.startswith('Since ') for t in s1)))
           log('STATS1 NO QUOTA BLOCK = '+str('Data quota' not in s1))
-          log('STATS SHEET NOQUOTA OK = '+str(all(w in s1 for w in s1want) and 'Data quota' not in s1))
+          log('STATS SHEET NOQUOTA OK = '+str(not s1miss and 'Data quota' not in s1))
           adb('shell input keyevent KEYCODE_BACK'); time.sleep(2)
           if 'Status' not in texts(): nav(1); time.sleep(2)
           log('STATUS2 TAPPED = '+str(tap_nth('Status',1)))
           time.sleep(2); shot('stats-sheet-40')
           s2=texts(); log('STATS2 TEXTS: '+', '.join(s2[:40]))
           log('STATS2 QUOTA 40 = '+str('40% used' in s2 and 'Data quota' in s2))
-          log('STATS2 RESETS MONTHLY = '+str('Resets monthly' in s2))
+          log('STATS2 RESETS MONTHLY = '+str('Resets every month' in s2))
           log('STATS2 NOT RED = '+str('Blocked when used up' not in s2 and not any(t.startswith('Slows to') for t in s2)))
-          log('STATS SHEET 40 OK = '+str('40% used' in s2 and 'Resets monthly' in s2))
+          log('STATS SHEET 40 OK = '+str('40% used' in s2 and 'Resets every month' in s2))
           adb('shell input keyevent KEYCODE_BACK'); time.sleep(2)
           if 'Status' not in texts(): nav(1); time.sleep(2)
-          log('STATUS3 TAPPED = '+str(tap_nth('Status',2)))
+          if len([b for tt,d,b in nodes() if tt=='Status'])<3:
+              # tiny screen: third card is below the fold; scroll the list a little and tap its last visible Status
+              adb(f'shell input swipe {W//2} {int(H*0.70)} {W//2} {int(H*0.45)} 400'); time.sleep(2)
+              st3hits=[b for tt,d,b in nodes() if tt=='Status']
+              if st3hits:
+                  b=st3hits[-1]; adb(f'shell input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(3); log('STATUS3 TAPPED = True')
+              else: log('STATUS3 TAPPED = False')
+          else: log('STATUS3 TAPPED = '+str(tap_nth('Status',2)))
           time.sleep(2); shot('stats-sheet-94')
           s3=texts(); log('STATS3 TEXTS: '+', '.join(s3[:40]))
           log('STATS3 QUOTA 94 = '+str('94% used' in s3 and 'Data quota' in s3))

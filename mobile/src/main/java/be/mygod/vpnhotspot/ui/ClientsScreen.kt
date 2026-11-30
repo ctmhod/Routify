@@ -168,6 +168,32 @@ fun ClientsScreen(model: ClientViewModel, snackbarHostState: SnackbarHostState) 
     }
 }
 
+/** Thin up/down line arrow for the rate readout, tinted with the theme's primary color. */
+@Composable
+private fun RateArrow(up: Boolean) {
+    val color = MaterialTheme.colorScheme.primary
+    androidx.compose.foundation.Canvas(
+        modifier = Modifier.padding(end = 2.dp).size(width = 9.dp, height = 13.dp),
+    ) {
+        val w = size.width
+        val h = size.height
+        val stroke = 1.5.dp.toPx()
+        val cx = w / 2f
+        val tipY = if (up) stroke / 2f else h - stroke / 2f
+        val tailY = if (up) h - stroke / 2f else stroke / 2f
+        val headBase = if (up) h * 0.45f else h * 0.55f
+        drawLine(color, androidx.compose.ui.geometry.Offset(cx, tailY),
+            androidx.compose.ui.geometry.Offset(cx, tipY), strokeWidth = stroke,
+            cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        drawLine(color, androidx.compose.ui.geometry.Offset(cx, tipY),
+            androidx.compose.ui.geometry.Offset(stroke / 2f, headBase), strokeWidth = stroke,
+            cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        drawLine(color, androidx.compose.ui.geometry.Offset(cx, tipY),
+            androidx.compose.ui.geometry.Offset(w - stroke / 2f, headBase), strokeWidth = stroke,
+            cap = androidx.compose.ui.graphics.StrokeCap.Round)
+    }
+}
+
 @Composable
 private fun ClientRow(
     row: ClientViewModel.ClientRowState,
@@ -179,7 +205,6 @@ private fun ClientRow(
 ) {
     val client = row.client
     val record = row.record
-    val context = LocalContext.current
     val nickname = record.nickname
     LaunchedEffect(client.mac, record) {
         if (record.nickname.isEmpty() && record.macLookupPending) onPendingMacLookup()
@@ -199,19 +224,10 @@ private fun ClientRow(
             MaterialTheme.colorScheme.onSurfaceVariant
         else -> MaterialTheme.colorScheme.error
     }
-    val ifaceText = client.ifaces.joinToString(", ")
     val labeledRows = buildList {
-        if (nickname.isNotEmpty()) add(LabeledRow("MAC", client.macString))
-        if (ipv4.isNotEmpty()) {
-            val addresses = ipv4.joinToString("\n") { formatClientAddress(it) }
-            add(LabeledRow("IPv4", if (ifaceText.isNotEmpty()) "$addresses \u00B7 $ifaceText" else addresses))
-        }
+        add(LabeledRow("MAC", client.macString))
+        if (ipv4.isNotEmpty()) add(LabeledRow("IPv4", ipv4.joinToString("\n") { formatClientAddress(it) }))
         if (ipv6.isNotEmpty()) add(LabeledRow("IPv6", ipv6.joinToString("\n") { formatClientAddress(it) }))
-        if (ipv4.isEmpty() && ifaceText.isNotEmpty()) add(LabeledRow("Interface", ifaceText))
-    }
-    val rateText = row.rate?.let { rate ->
-        "${'\u25B2'} ${Formatter.formatFileSize(context, rate.send)}/s " +
-                "${'\u25BC'} ${Formatter.formatFileSize(context, rate.receive)}/s"
     }
     var editingNickname by rememberSaveable(client.mac.toString()) { mutableStateOf(false) }
     var statsSheet by remember { mutableStateOf<ClientStats?>(null) }
@@ -243,7 +259,7 @@ private fun ClientRow(
         statusDot = statusDot,
         rows = labeledRows,
         chips = chips,
-        rateText = rateText,
+        rate = row.rate,
         blocked = record.blocked,
     )
 
@@ -366,9 +382,10 @@ private fun ClientRowLayout(
     statusDot: Color,
     rows: List<LabeledRow>,
     chips: List<ClientChipAction>,
-    rateText: String?,
+    rate: ClientViewModel.TrafficRate?,
     blocked: Boolean,
 ) {
+    val rateContext = LocalContext.current
     PreferenceRow(
         titleContent = {
             Column(Modifier.fillMaxWidth()) {
@@ -397,11 +414,20 @@ private fun ClientRowLayout(
                                 .background(statusDot),
                         )
                     }
-                    rateText?.let {
-                        Text(
-                            text = it,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    rate?.let { r ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RateArrow(up = true)
+                            Text(
+                                text = "${Formatter.formatFileSize(rateContext, r.send)}/s",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            RateArrow(up = false)
+                            Text(
+                                text = "${Formatter.formatFileSize(rateContext, r.receive)}/s",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -639,7 +665,7 @@ private fun ClientsConnectedPreview() {
                             LabeledRow("IPv6", "fd00::23"),
                         ),
                         chips = previewChips,
-                        rateText = "${'\u25B2'} 128 KB/s ${'\u25BC'} 2.1 MB/s",
+                        rate = ClientViewModel.TrafficRate(128 * 1024, 2_100 * 1024),
                         blocked = false,
                     )
                 }
@@ -650,7 +676,7 @@ private fun ClientsConnectedPreview() {
                         statusDot = MaterialTheme.colorScheme.tertiary,
                         rows = listOf(LabeledRow("IPv4", "172.20.10.4 \u00B7 rndis0")),
                         chips = previewChips,
-                        rateText = "${'\u25B2'} 8 KB/s ${'\u25BC'} 64 KB/s",
+                        rate = ClientViewModel.TrafficRate(8 * 1024, 64 * 1024),
                         blocked = true,
                     )
                 }
@@ -664,7 +690,7 @@ private fun ClientsConnectedPreview() {
                             LabeledRow("IPv4", "192.168.50.12 \u00B7 eth0"),
                         ),
                         chips = previewChips,
-                        rateText = null,
+                        rate = null,
                         blocked = false,
                     )
                 }

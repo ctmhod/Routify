@@ -34,6 +34,7 @@ import be.mygod.vpnhotspot.util.getRootCause
 import be.mygod.vpnhotspot.util.privateLookup
 import be.mygod.vpnhotspot.widget.SmartSnackbar
 import kotlinx.coroutines.DEBUG_PROPERTY_NAME
+import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.DEBUG_PROPERTY_VALUE_ON
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
@@ -82,6 +83,24 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         ServiceNotification.updateNotificationChannels()
+        // Auto clean/reapply routing rules on any network or app settings change (debounced in RoutingManager).
+        @OptIn(DelicateCoroutinesApi::class)
+        GlobalScope.launch {
+            be.mygod.vpnhotspot.net.monitor.Upstreams.primary.collect { RoutingManager.requestAutoClean() }
+        }
+        @OptIn(DelicateCoroutinesApi::class)
+        GlobalScope.launch {
+            be.mygod.vpnhotspot.net.monitor.Upstreams.fallback.collect { RoutingManager.requestAutoClean() }
+        }
+        @OptIn(DelicateCoroutinesApi::class)
+        GlobalScope.launch {
+            be.mygod.vpnhotspot.net.TetherType.changes.collect { RoutingManager.requestAutoClean() }
+        }
+        // Bookkeeping keys written on every limits tick are not settings changes.
+        val autoCleanIgnored = setOf("routify.limits.usage", "routify.acct.totals")
+        pref.registerOnSharedPreferenceChangeListener { _, key ->
+            if (key != null && key !in autoCleanIgnored) RoutingManager.requestAutoClean()
+        }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

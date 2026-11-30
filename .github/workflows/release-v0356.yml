@@ -172,12 +172,8 @@ jobs:
           Not sure which one? Use the universal file.
 
           New in this version:
-          - Repeater: waits for the Wi-Fi Direct group to be ready (checks every second), and the row shows "Starting the group... Trying again (try N of 8)." while it retries.
-          - Stats sheet: Sent and Received now come from the same counters as the quota and live speed, with packets and a "since" time.
-          - Limits: Down and Up on one row, Quota below. Reset options are Hour, Day, Week and Month (Manual removed; an old Manual choice becomes Monthly). Settings default limits now have the "Slow down to" speed.
-          - Tethering page scrolls normally. No scrollbar is shown anywhere in the app.
-          - New defaults on a fresh install: What Connect covers = this device and other devices, If the server stops working = Block until it works, Allow untrusted server certificate on, Auto start services on, DNS 8.8.8.8. "Other devices only" now has a description.
-          - Settings: Export debug information and Open source licenses removed. The last section is now About: Check updates, Source code, Report issue, Contact developer.
+          - Settings, About: Source code, Report issue and Contact developer now have their own icons (GitHub, branch, support headset) instead of the same star.
+          - Everything else is the same as v0.3.55.
           - Needs Android 10 or newer.
           - If Android says "App not installed", uninstall the older Routify first (for all users), then install this file.
 

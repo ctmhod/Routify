@@ -29,6 +29,7 @@ private fun Pick(label: String, value: String, options: List<String>, emptyLabel
             trailingIcon = { Text("\u25BE") },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
+            textStyle = MaterialTheme.typography.bodyMedium,
         )
         Box(
             Modifier
@@ -114,12 +115,12 @@ fun ServerEditor(start: XrayServer, inUse: Boolean, onClose: () -> Unit, onSave:
                         Pick("TLS type", s.security, listOf("none", "tls", "reality"), mod = Modifier.weight(1f)) { s = s.copy(security = it) }
                         if (s.security != "none") Pick("Fingerprint", s.fingerprint,
                             listOf("", "go", "chrome", "firefox", "safari", "ios", "android", "edge", "random", "randomized"),
-                            emptyLabel = "default (android)", mod = Modifier.weight(1f)) { s = s.copy(fingerprint = it) }
+                            emptyLabel = "default", mod = Modifier.weight(1f)) { s = s.copy(fingerprint = it) }
                     }
                     if (s.security != "none") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         field("SNI", s.sni, { s = s.copy(sni = it) }, Modifier.weight(1f))
                         Pick("Alpn", s.alpn, listOf("", "h2", "http/1.1", "h2,http/1.1"),
-                            emptyLabel = "default (http/1.1)", mod = Modifier.weight(1f)) { s = s.copy(alpn = it) }
+                            emptyLabel = "default", mod = Modifier.weight(1f)) { s = s.copy(alpn = it) }
                     }
                     if (s.security == "reality") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         field("Public key", s.publicKey, { s = s.copy(publicKey = it) }, Modifier.weight(1f))

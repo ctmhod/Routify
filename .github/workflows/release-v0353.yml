@@ -181,6 +181,7 @@ jobs:
           - Speed limit burst fixed so limits hold at the set speed.
           - Repeater: the full BSSID is no longer clipped.
           - Tethering and VPN pages: section headers are no longer clipped on small screens.
+          - Works on Android 10: the automatic routing clean-up is guarded so it can never stop the app at start.
           - Includes everything from v0.3.52 and before it.
           - Needs Android 10 or newer.
           - If Android says "App not installed", uninstall the older Routify first (for all users), then install this file.

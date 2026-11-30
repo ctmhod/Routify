@@ -24,8 +24,7 @@ import timber.log.Timber
 import java.util.Calendar
 
 enum class ResetRule(val label: String) {
-    /** No longer offered. Old saves that say MANUAL are read as MONTHLY. */
-    MANUAL("Manual only"),
+    HOURLY("Every hour"),
     DAILY("Every day"),
     WEEKLY("Every week"),
     MONTHLY("Every month"),
@@ -86,7 +85,7 @@ object LimitsStore {
             down = o.longOrNull("down") ?: 0,
             up = o.longOrNull("up") ?: 0,
             quota = o.longOrNull("quota") ?: 0,
-            rule = o.enumOrNull<ResetRule>("rule").let { if (it == null || it == ResetRule.MANUAL) ResetRule.MONTHLY else it },
+            rule = o.enumOrNull<ResetRule>("rule") ?: ResetRule.MONTHLY,
             action = o.enumOrNull<OverAction>("action") ?: OverAction.BLOCK,
         )
     }
@@ -105,7 +104,7 @@ object LimitsStore {
             down = o.longOrNull("down"),
             up = o.longOrNull("up"),
             quota = o.longOrNull("quota"),
-            rule = o.enumOrNull<ResetRule>("rule")?.let { if (it == ResetRule.MANUAL) ResetRule.MONTHLY else it },
+            rule = o.enumOrNull<ResetRule>("rule"),
             action = o.enumOrNull<OverAction>("action"),
             throttle = o.longOrNull("throttle"),
         )
@@ -300,12 +299,20 @@ object LimitsEnforcer {
     private fun nextReset(start: Long, rule: ResetRule): Long {
         val c = Calendar.getInstance()
         c.timeInMillis = start
-        c.set(Calendar.HOUR_OF_DAY, 0)
-        c.set(Calendar.MINUTE, 0)
-        c.set(Calendar.SECOND, 0)
-        c.set(Calendar.MILLISECOND, 0)
+        if (rule != ResetRule.HOURLY) {
+            c.set(Calendar.HOUR_OF_DAY, 0)
+            c.set(Calendar.MINUTE, 0)
+            c.set(Calendar.SECOND, 0)
+            c.set(Calendar.MILLISECOND, 0)
+        }
         when (rule) {
-            ResetRule.MANUAL -> return Long.MAX_VALUE
+            ResetRule.HOURLY -> {
+                c.timeInMillis = start
+                c.set(Calendar.MINUTE, 0)
+                c.set(Calendar.SECOND, 0)
+                c.set(Calendar.MILLISECOND, 0)
+                c.add(Calendar.HOUR_OF_DAY, 1)
+            }
             ResetRule.DAILY -> c.add(Calendar.DAY_OF_YEAR, 1)
             ResetRule.WEEKLY -> {
                 c.set(Calendar.DAY_OF_WEEK, c.firstDayOfWeek)

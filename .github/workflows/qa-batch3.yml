@@ -1,8 +1,8 @@
-name: QA batch2 (throwaway)
+name: QA batch3 (throwaway)
 
 on:
   push:
-    branches: [qa-batch2]
+    branches: [qa-batch3]
   workflow_dispatch:
 
 permissions:
@@ -266,6 +266,23 @@ jobs:
           log('AUTO CLEAN AFTER NETWORK CHANGE (count) = '+lc2)
           log('AUTO CLEAN SETTINGS TRIGGER OK = '+str(lc.strip().isdigit() and int(lc.strip())>=1))
           log('AUTO CLEAN NETWORK TRIGGER OK = '+str(lc2.strip().isdigit() and int(lc2.strip())>int(lc.strip() or 0)))
+          # --- Settings defaults + About section (batch #8/#11) ---
+          nav(3); time.sleep(2)
+          for _ in range(8):
+              adb(f'shell input swipe {W//2} {int(H*0.40)} {W//2} {int(H*0.72)} 400'); time.sleep(1)
+          shot('settings-top2')
+          sd=texts(); log('SETTINGS TOP TEXTS: '+', '.join(sd))
+          allt=sd[:]
+          for i in range(14):
+              adb(f'shell input swipe {W//2} {int(H*0.72)} {W//2} {int(H*0.35)} 400'); time.sleep(1.5)
+              shot(f'settings-down-{i}')
+              allt=allt+[t for t in texts() if t not in allt]
+          log('SETTINGS ALL TEXTS: '+' | '.join(allt))
+          for w in ['About','Check updates','Look for a newer version and install it','Source code','github.com/ctmhod/Routify','Report issue','github.com/ctmhod/Routify/issues','Contact developer','@ctmhod on Telegram']:
+              log('ABOUT HAS '+w+' = '+str(w in allt))
+          for w in ['Maintenance and help','Check for updates','Export debug information','Open source licenses','Releases','Error log','Developer','Report an issue']:
+              log('ABSENT '+w+' = '+str(w not in allt))
+          log('DEFAULT SUMMARIES: '+str([t for t in allt if t.startswith('Auto') or 'Block until' in t or 'This device and other devices' in t or t.startswith('8.8.8.8') or 'Untrusted' in t]))
           # --- VPN page: status pill chip removed, Connected/Disconnected heading kept ---
           nav(2); time.sleep(3)
           shot('vpn-page')
@@ -304,6 +321,16 @@ jobs:
           disable-animations: true
           script: PFX=nexus4 bash run.sh
 
+      - name: Run on API 29 emulator (Android 10)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 29
+          arch: x86_64
+          target: google_apis
+          profile: pixel_5
+          disable-animations: true
+          script: PFX=api29 bash run.sh
+
       - name: Upload test output
         if: always()
         uses: actions/upload-artifact@v4
@@ -314,4 +341,6 @@ jobs:
             shots-nexus4
             report-pixel5.txt
             report-nexus4.txt
+            shots-api29
+            report-api29.txt
           retention-days: 3

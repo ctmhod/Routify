@@ -265,14 +265,23 @@ jobs:
               # 2b. Edit server screen (layout 2): sections, paired fields, helper text; may scroll but must have all fields
               log('OPEN EDIT = '+str(tap_text('Edit')))
               time.sleep(2); shot('edit-server-top')
-              et=texts(); log('EDIT TEXTS TOP: '+', '.join(et[:30]))
-              log('EDIT SECTIONS OK = '+str(all(w in et for w in ['SERVER','TRANSPORT','SECURITY'])))
-              log('EDIT FIELDS TOP OK = '+str(all(w in et for w in ['Remarks','Address','Port','User ID','Flow','Transfer protocol'])))
+              # dropdowns expose label+value via content-desc (the picker overlay covers the text field)
+              def edit_texts():
+                  out=[]
+                  for t,d,b in nodes():
+                      if t: out.append(t)
+                      if d: out.append(d)
+                  return out
+              et=edit_texts(); log('EDIT TEXTS TOP: '+', '.join(et[:30]))
               adb(f'shell input swipe {W//2} {int(H*0.75)} {W//2} {int(H*0.25)} 400'); time.sleep(2)
               shot('edit-server-bottom')
-              eb=texts(); log('EDIT TEXTS BOTTOM: '+', '.join(eb[:30]))
-              log('EDIT FIELDS BOTTOM OK = '+str(all(w in eb for w in ['TLS type','Fingerprint','SNI','Alpn','Multiplexing (Mux)'])))
-              log('EDIT HELPER OK = '+str(any('used exactly as written' in t for t in eb)))
+              eb=edit_texts(); log('EDIT TEXTS BOTTOM: '+', '.join(eb[:30]))
+              eall=et+[x for x in eb if x not in et]
+              def ehas(w): return any(w in x for x in eall)
+              log('EDIT SECTIONS OK = '+str(all(ehas(w) for w in ['SERVER','TRANSPORT','SECURITY'])))
+              log('EDIT FIELDS TOP OK = '+str(all(ehas(w) for w in ['Remarks','Address','Port','User ID','Flow','Transfer protocol'])))
+              log('EDIT FIELDS BOTTOM OK = '+str(all(ehas(w) for w in ['TLS type','Fingerprint','SNI','Alpn','Multiplexing (Mux)'])))
+              log('EDIT HELPER OK = '+str(any('used exactly as written' in x for x in eall)))
               log('CLOSE EDIT = '+str(tap_text('Close')))
               time.sleep(2)
               # 3. tap VPN tile -> connect

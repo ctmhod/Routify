@@ -9,8 +9,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,17 +16,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
-import androidx.compose.material3.ElevatedAssistChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import be.mygod.vpnhotspot.R
@@ -326,7 +327,38 @@ private val previewChips
 
 private fun formatClientAddress(ip: InetAddress) = ip.hostAddress?.substringBefore('%') ?: ip.toString()
 
-@OptIn(ExperimentalLayoutApi::class)
+// One full-width row of four equal compact chips; nothing wraps onto a second line.
+@Composable
+private fun CompactChip(action: ClientChipAction, modifier: Modifier = Modifier) {
+    Surface(
+        onClick = action.onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(8.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painter = painterResource(action.icon),
+                contentDescription = null,
+                modifier = Modifier.size(15.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = action.label,
+                style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
 @Composable
 private fun ClientRowLayout(
     @DrawableRes icon: Int,
@@ -339,78 +371,68 @@ private fun ClientRowLayout(
 ) {
     PreferenceRow(
         titleContent = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            Column(Modifier.fillMaxWidth()) {
                 Row(
-                    modifier = Modifier.weight(1f),
+                    // aligned with the address labels, after the device icon column
+                    modifier = Modifier.fillMaxWidth().padding(start = 40.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    RowSelectionContainer {
-                        Text(
-                            text = title,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textDecoration = if (blocked) TextDecoration.LineThrough else null,
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RowSelectionContainer {
+                            Text(
+                                text = title,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textDecoration = if (blocked) TextDecoration.LineThrough else null,
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .padding(start = 8.dp)
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(statusDot),
                         )
                     }
-                    Box(
-                        modifier = Modifier
-                            .padding(start = 8.dp)
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(statusDot),
-                    )
-                }
-                rateText?.let {
-                    Text(
-                        text = it,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        },
-        summaryContent = {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                rows.forEach { row ->
-                    Row {
+                    rateText?.let {
                         Text(
-                            text = row.label,
-                            modifier = Modifier.width(88.dp),
+                            text = it,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        RowSelectionContainer {
-                            Text(text = row.value, color = MaterialTheme.colorScheme.onSurface)
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        painter = painterResource(icon),
+                        contentDescription = null,
+                        modifier = Modifier.size(24.dp),
+                    )
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        rows.forEach { row ->
+                            Row {
+                                Text(
+                                    text = row.label,
+                                    modifier = Modifier.width(88.dp),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                RowSelectionContainer {
+                                    Text(text = row.value, color = MaterialTheme.colorScheme.onSurface)
+                                }
+                            }
                         }
                     }
                 }
-                FlowRow(
-                    modifier = Modifier.padding(top = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    chips.forEach { chip ->
-                        ElevatedAssistChip(
-                            onClick = chip.onClick,
-                            label = { Text(chip.label) },
-                            leadingIcon = {
-                                Icon(
-                                    painter = painterResource(chip.icon),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            },
-                        )
-                    }
+                    chips.forEach { chip -> CompactChip(chip, Modifier.weight(1f)) }
                 }
             }
-        },
-        iconContent = {
-            Icon(
-                painter = painterResource(icon),
-                contentDescription = null,
-                modifier = Modifier.size(24.dp),
-            )
         },
     )
 }

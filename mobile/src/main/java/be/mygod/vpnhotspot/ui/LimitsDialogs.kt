@@ -160,6 +160,7 @@ fun ClientLimitsDialog(mac: String, deviceName: String, onDismiss: () -> Unit) {
                 )
                 SegmentedChoices(
                     listOf(
+                        ResetRule.HOURLY to "Hour",
                         ResetRule.DAILY to "Day",
                         ResetRule.WEEKLY to "Week",
                         ResetRule.MONTHLY to "Month",
@@ -284,6 +285,7 @@ fun DefaultLimitsRow() {
                     )
                     SegmentedChoices(
                         listOf(
+                            ResetRule.HOURLY to "Hour",
                             ResetRule.DAILY to "Day",
                             ResetRule.WEEKLY to "Week",
                             ResetRule.MONTHLY to "Month",

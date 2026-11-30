@@ -96,7 +96,7 @@ jobs:
 
       - name: Download previous release for the upgrade test
         run: |
-          curl -fsSL -o /tmp/old-x86_64.apk https://github.com/ctmhod/Routify/releases/download/v0.3.54/Routify-v0.3.54-x86_64.apk
+          curl -fsSL -o /tmp/old-x86_64.apk https://github.com/ctmhod/Routify/releases/download/v0.3.55/Routify-v0.3.55-x86_64.apk
           ls -l /tmp/old-x86_64.apk
 
       - name: Enable KVM

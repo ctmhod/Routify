@@ -86,15 +86,7 @@ fun ClientsScreen(model: ClientViewModel, snackbarHostState: SnackbarHostState) 
     val inspectionMode = LocalInspectionMode.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val modelRows by model.clientRows.collectAsStateWithLifecycle()
-    val rows = if (ClientCardsQa.enabled) {
-        val fake = remember { ClientCardsQa.fakeRows() }
-        fake.map { row ->
-            val rec by remember(row.client.mac) {
-                be.mygod.vpnhotspot.room.AppDatabase.instance.clientRecordDao.lookupOrDefaultFlow(row.client.mac)
-            }.collectAsStateWithLifecycle(initialValue = row.record)
-            row.copy(record = rec)
-        }
-    } else modelRows
+    val rows = modelRows
     val noRoot by model.noRoot.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val blockServiceInactive = stringResource(R.string.clients_popup_block_service_inactive)

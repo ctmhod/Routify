@@ -44,7 +44,10 @@ object XrayController {
     private val _message = MutableStateFlow("Stopped")
 
     private val dir get() = app.getDir("xray", Context.MODE_PRIVATE)
-    private val prefs get() = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val prefs get() = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).also {
+        // Per-device VPN bypass was removed: drop any stored list so routing follows only the global Settings choice.
+        if (it.contains("direct_macs")) it.edit().remove("direct_macs").apply()
+    }
 
     fun savedServers(): List<XrayServer> {
         val arr = JSONArray(prefs.getString("links", "[]"))
@@ -61,7 +64,6 @@ object XrayController {
         set(v) = prefs.edit().putInt("selected", v).apply()
 
 
-    /** Devices (MAC addresses, lower case) that skip the VPN and use the normal connection. Applies on the next Connect. */
     /** DNS server that hotspot clients use while the VPN is on (asked through the tunnel). */
     var dnsServer: String
         get() = prefs.getString("dns_server", null)?.takeIf { isIpv4(it) } ?: "1.1.1.1"
@@ -412,16 +414,6 @@ object XrayController {
         get() = prefs.getString("log_level", null)?.takeIf { it in LOG_LEVELS } ?: "warning"
         set(v) = prefs.edit().putString("log_level", v).apply()
     val LOG_LEVELS = listOf("warning", "info", "debug")
-
-    fun directMacs(): Set<String> {
-        val arr = JSONArray(prefs.getString("direct_macs", "[]"))
-        return (0 until arr.length()).map { arr.getString(it).lowercase() }.toSet()
-    }
-    fun setDirect(mac: String, direct: Boolean) {
-        val m = directMacs().toMutableSet()
-        if (direct) m.add(mac.lowercase()) else m.remove(mac.lowercase())
-        prefs.edit().putString("direct_macs", JSONArray(m.toList()).toString()).apply()
-    }
 
     private fun config(server: XrayServer, proxy: Boolean = false, phone: Boolean = false): String {
         val inbounds = JSONArray()
@@ -819,13 +811,9 @@ object XrayController {
         val rules = ifaces.joinToString("\n") { i ->
             "iptables -w -t nat -I PREROUTING -i ${quote(i)} -j $CHAIN"
         }
-        val direct = directMacs().filter { Regex("^[0-9a-f:]{17}$").matches(it) }
-            .joinToString("\n") { "iptables -w -t nat -A $CHAIN -m mac --mac-source $it -j RETURN" }
         val udpJumps = ifaces.joinToString("\n") { i ->
             "iptables -w -t mangle -I PREROUTING -i ${quote(i)} -p udp -j $UCHAIN"
         }
-        val udpDirect = directMacs().filter { Regex("^[0-9a-f:]{17}$").matches(it) }
-            .joinToString("\n") { "iptables -w -t mangle -A $UCHAIN -m mac --mac-source $it -j RETURN" }
         val unapply = """
             iptables -w -t nat -S PREROUTING 2>/dev/null | grep -E -- "-j $CHAIN" | sed 's/^-A/iptables -w -t nat -D/' | while read -r l; do sh -c "${'$'}l"; done
             iptables -w -t mangle -S PREROUTING 2>/dev/null | grep -E -- "-j $UCHAIN" | sed 's/^-A/iptables -w -t mangle -D/' | while read -r l; do sh -c "${'$'}l"; done
@@ -855,7 +843,6 @@ object XrayController {
             ${'$'}S nohup sh $d/supervise.sh > $d/super.log 2>&1 &
             echo ${'$'}! > $d/sup.pid
             iptables -w -t nat -N $CHAIN
-            $direct
             iptables -w -t nat -A $CHAIN -p udp --dport 53 -j REDIRECT --to-ports $DNS_PORT
             iptables -w -t nat -A $CHAIN -m mark --mark 0x1000000/0x1000000 -j RETURN
             for n in 10.0.0.0/8 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.168.0.0/16 224.0.0.0/4; do
@@ -866,7 +853,6 @@ object XrayController {
             # UDP (games, calls, QUIC) through TPROXY. Needs kernel support; if missing, UDP stays direct as before.
             echo no > $d/udp
             if iptables -w -t mangle -N $UCHAIN 2>/dev/null; then
-              $udpDirect
               iptables -w -t mangle -A $UCHAIN -m mark --mark 0x1000000/0x1000000 -j RETURN
               iptables -w -t mangle -A $UCHAIN -p udp --dport 53 -j RETURN
               for n in 10.0.0.0/8 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.168.0.0/16 224.0.0.0/4 255.255.255.255/32; do

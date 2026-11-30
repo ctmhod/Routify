@@ -90,7 +90,7 @@ jobs:
         run: ./gradlew assembleRelease --no-daemon --stacktrace -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
 
       - name: Unit-test limits script generation
-        run: ./gradlew :mobile:testReleaseUnitTest --tests 'be.mygod.vpnhotspot.limits.LimitsScriptTest' --no-daemon
+        run: ./gradlew :mobile:testDebugUnitTest --tests 'be.mygod.vpnhotspot.limits.LimitsScriptTest' --no-daemon
 
       - name: Pick x86_64 APK
         run: |

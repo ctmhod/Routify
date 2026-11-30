@@ -108,6 +108,8 @@ private fun <T : Any> SegmentedChoices(
                 selected = selected == value,
                 onClick = { onSelect(value) },
                 shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+                // No checkmark: the fill already marks the selection and the icon truncated long labels.
+                icon = {},
             ) { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
     }

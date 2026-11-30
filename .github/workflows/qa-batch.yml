@@ -227,6 +227,12 @@ jobs:
           log('AUTO CLEAN AFTER NETWORK CHANGE (count) = '+lc2)
           log('AUTO CLEAN SETTINGS TRIGGER OK = '+str(lc.strip().isdigit() and int(lc.strip())>=1))
           log('AUTO CLEAN NETWORK TRIGGER OK = '+str(lc2.strip().isdigit() and int(lc2.strip())>int(lc.strip() or 0)))
+          # --- VPN page: status pill chip removed, Connected/Disconnected heading kept ---
+          nav(2); time.sleep(3)
+          shot('vpn-page')
+          vtx=texts(); log('VPN TEXTS: '+', '.join(vtx))
+          log('VPN PILL CHIP GONE = '+str(not any(t.startswith('VPN is o') for t in vtx)))
+          log('VPN STATUS HEADING KEPT = '+str('Disconnected' in vtx or 'Connected' in vtx))
           nav(3); time.sleep(2)
           shot('settings-after')
           fatal=sh("adb logcat -d | grep -E 'FATAL EXCEPTION' | head -3").strip()

@@ -156,6 +156,12 @@ jobs:
           adb('shell am force-stop app.routify')
           adb('shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n app.routify/be.mygod.vpnhotspot.MainActivity --ez clients_qa_fake true')
           time.sleep(9)
+          # --- Tethering page: Repeater row (fake active group) must show full BSSID, nothing clipped ---
+          shot('tethering-page')
+          ttx=texts()
+          log('TETHERING TEXTS: '+', '.join(ttx))
+          log('REPEATER FREQ VISIBLE = '+str('2,462 MHz' in ttx))
+          log('REPEATER BSSID IN DUMP (full even if visually clipped - check screenshot) = '+str('8e:83:e1:85:49:7f' in ttx))
           # --- Clients cards: no interface name, uniform MAC row, arrows style 1 ---
           nav(1); time.sleep(3)
           shot('clients-cards')

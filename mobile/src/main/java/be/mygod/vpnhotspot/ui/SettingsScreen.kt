@@ -83,7 +83,6 @@ import be.mygod.vpnhotspot.util.allRoutes
 import be.mygod.vpnhotspot.util.globalNetworkRequestBuilder
 import be.mygod.vpnhotspot.util.launchUrl
 import be.mygod.vpnhotspot.util.readableMessage
-import com.google.android.gms.oss.licenses.v2.OssLicensesMenuActivity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -94,7 +93,6 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.PrintWriter
 import java.net.InetAddress
-import com.google.android.gms.oss.licenses.R as OssLicensesR
 
 @Composable
 fun SettingsScreen(snackbarHostState: SnackbarHostState) {
@@ -375,37 +373,6 @@ row("routify_theme") { ThemeRow() }
         item(key = "sec_help") {
             PreferenceGroup(title = "Maintenance and help") {
 row("routify_update") { UpdateRow() }
-row(R.string.settings_misc_logcat) {
-                PreferenceRow(
-                    icon = R.drawable.ic_bug_report,
-                    title = stringResource(R.string.settings_misc_logcat),
-                    summary = "Share the system log when you report a bug",
-                    onClick = {
-                        if (!inspectionMode) scope.launch {
-                            try {
-                                shareLogcat(context)
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                Timber.w(e)
-                                snackbarHostState.showLongSnackbar(e.readableMessage)
-                            }
-                        }
-                    },
-                )
-            }
-row(OssLicensesR.string.oss_license_title) {
-                PreferenceRow(
-                    icon = R.drawable.ic_license,
-                    title = stringResource(OssLicensesR.string.oss_license_title),
-                    summary = stringResource(OssLicensesR.string.preferences_license_summary),
-                    onClick = {
-                        if (!inspectionMode) {
-                            context.startActivity(Intent(context, OssLicensesMenuActivity::class.java))
-                        }
-                    },
-                )
-            }
             }
         }
         item(key = "routify_developer_group") {
@@ -675,47 +642,6 @@ private fun SettingsPreview() {
     }
 }
 
-private suspend fun shareLogcat(context: Context) {
-    val logUri = withContext(Dispatchers.IO) {
-        val logDir = File(context.cacheDir, "log")
-        logDir.mkdir()
-        val logFile = File.createTempFile("routify-", ".log", logDir)
-        logFile.outputStream().use { out ->
-            PrintWriter(out.bufferedWriter()).use { writer ->
-                writer.println("${BuildConfig.VERSION_CODE} is running on API ${Build.VERSION.SDK_INT}")
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    writer.println("S extension ${SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S)}")
-                }
-                writer.println()
-            }
-        }
-        UnblockCentral.openPidFd
-        try {
-            ProcessBuilder(Dump.LOGCAT, "-d").apply {
-                redirectInput(ProcessBuilder.Redirect.from(File("/dev/null")))
-                redirectErrorStream(true)
-                redirectOutput(ProcessBuilder.Redirect.appendTo(logFile))
-            }.start().awaitExit()
-        } catch (e: IOException) {
-            Timber.w(e)
-            logFile.appendText(e.stackTraceToString())
-        }
-        try {
-            RootManager.use {
-                it.execute(Dump(logFile.absolutePath))
-            }
-        } catch (e: Exception) {
-            if (e !is CancellationException) Timber.w(e)
-            PrintWriter(FileOutputStream(logFile, true)).use { e.printStackTrace(it) }
-        }
-        FileProvider.getUriForFile(context, context.packageName + ".log", logFile)
-    }
-    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND)
-        .setType("text/x-log")
-        .setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        .putExtra(Intent.EXTRA_STREAM, logUri), null))
-}
-
 private val UPSTREAM_INTERNET_V4_ADDRESS = InetAddress.getByAddress(byteArrayOf(8, 8, 8, 8))
 private val UPSTREAM_INTERNET_V6_ADDRESS = InetAddress.getByAddress(byteArrayOf(
     0x20, 0x01, 0x48, 0x60, 0x48, 0x60, 0, 0,
@@ -758,3 +684,4 @@ private fun InsecureRow() {
         onCheckedChange = { on = it; be.mygod.vpnhotspot.xray.XrayController.allowInsecure = it },
     )
 }
+

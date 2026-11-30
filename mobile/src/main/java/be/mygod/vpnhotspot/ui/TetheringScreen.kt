@@ -278,6 +278,11 @@ fun TetheringScreen(
                                 val p2p = tetherStates.localOnly.firstOrNull { it.startsWith("p2p") }
                                 AnnotatedString(if (p2p != null) "Running on $p2p. Waiting for the connection details." else
                                     "Starting the group... It is created again by itself if it drops.")
+                            } else if (ClientCardsQa.enabled) {
+                                // Throwaway QA hook: a fixed long summary - the layout check is about
+                                // rendering a long BSSID without clipping, and emulator images no longer
+                                // carry the WifiP2pGroup fields the fake group used to reflect into.
+                                AnnotatedString("2,462 MHz\n8e:83:e1:85:49:7f")
                             } else repeaterSummary(context, repeaterGroupEff, ifaceLookup, linkStyles),
                             checked = active,
                             onClick = onConfigureRepeater,

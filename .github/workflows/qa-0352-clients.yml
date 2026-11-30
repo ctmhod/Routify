@@ -160,6 +160,17 @@ jobs:
           log('CLIENTS MISSING: '+str(missing))
           log('RATE VISIBLE = '+str(any('42 B/s' in t for t in tx)))
           log('CLIENTS CARDS OK = '+str(not missing and any('42 B/s' in t for t in tx)))
+          # option 1: the four action chips of the first card sit on ONE row, fully on screen
+          chipbounds={}
+          for t,d,b in ns:
+              if t in ('Name','Block','Limit','Status') and t not in chipbounds: chipbounds[t]=b
+          if len(chipbounds)==4:
+              ys=[b[1] for b in chipbounds.values()]
+              log('CHIPS ONE ROW = '+str(max(ys)-min(ys)<20))
+              log('CHIPS FIT WIDTH = '+str(all(0<=b[0] and b[2]<=W for b in chipbounds.values())))
+          else:
+              log('CHIPS ONE ROW = False (missing chips: '+str(list(chipbounds))+')')
+              log('CHIPS FIT WIDTH = False')
           # Name chip opens the nickname dialog
           def tap_text(s):
               for tt,d,b in nodes():

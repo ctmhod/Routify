@@ -186,7 +186,7 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
         Card(Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(if (running) "Connected" else "Not connected", style = MaterialTheme.typography.titleMedium)
+                        Text(if (running) "Connected" else "Disconnected", style = MaterialTheme.typography.titleMedium)
                         Text("TCP, DNS and UDP", style = MaterialTheme.typography.bodySmall)
                         Text(when {
                             XrayController.deviceOnly -> "This device only"

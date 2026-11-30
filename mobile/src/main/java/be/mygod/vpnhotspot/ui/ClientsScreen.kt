@@ -8,8 +8,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -17,11 +18,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ElevatedAssistChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -58,6 +57,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -190,102 +190,60 @@ private fun ClientRow(
                 it == NeighbourState.NEIGHBOUR_STATE_INCOMPLETE ||
                 it == NeighbourState.NEIGHBOUR_STATE_FAILED
     }
-    val statusText: String
-    val statusColor: Color
-    when {
-        knownStates.isEmpty() || knownStates.any { it == NeighbourState.NEIGHBOUR_STATE_VALID } -> {
-            statusText = "Online"
-            statusColor = MaterialTheme.colorScheme.tertiary
-        }
-        knownStates.any { it == NeighbourState.NEIGHBOUR_STATE_INCOMPLETE } -> {
-            statusText = "Incomplete"
-            statusColor = MaterialTheme.colorScheme.onSurfaceVariant
-        }
-        else -> {
-            statusText = "Failed"
-            statusColor = MaterialTheme.colorScheme.error
-        }
+    val statusDot = when {
+        knownStates.isEmpty() || knownStates.any { it == NeighbourState.NEIGHBOUR_STATE_VALID } ->
+            MaterialTheme.colorScheme.tertiary
+        knownStates.any { it == NeighbourState.NEIGHBOUR_STATE_INCOMPLETE } ->
+            MaterialTheme.colorScheme.onSurfaceVariant
+        else -> MaterialTheme.colorScheme.error
     }
+    val ifaceText = client.ifaces.joinToString(", ")
     val labeledRows = buildList {
         if (nickname.isNotEmpty()) add(LabeledRow("MAC", client.macString))
-        if (ipv4.isNotEmpty()) add(LabeledRow("IPv4", ipv4.joinToString("\n") { formatClientAddress(it) }))
+        if (ipv4.isNotEmpty()) {
+            val addresses = ipv4.joinToString("\n") { formatClientAddress(it) }
+            add(LabeledRow("IPv4", if (ifaceText.isNotEmpty()) "$addresses \u00B7 $ifaceText" else addresses))
+        }
         if (ipv6.isNotEmpty()) add(LabeledRow("IPv6", ipv6.joinToString("\n") { formatClientAddress(it) }))
-        if (client.ifaces.isNotEmpty()) add(LabeledRow("Interface", client.ifaces.joinToString(", ")))
-        add(LabeledRow("Status", statusText, statusColor))
+        if (ipv4.isEmpty() && ifaceText.isNotEmpty()) add(LabeledRow("Interface", ifaceText))
     }
     val rateText = row.rate?.let { rate ->
         "${'\u25B2'} ${Formatter.formatFileSize(context, rate.send)}/s " +
                 "${'\u25BC'} ${Formatter.formatFileSize(context, rate.receive)}/s"
     }
-    var expanded by remember { mutableStateOf(false) }
-    val menuScrollState = rememberScrollState()
     var editingNickname by rememberSaveable(client.mac.toString()) { mutableStateOf(false) }
     var statsSheet by remember { mutableStateOf<ClientStats?>(null) }
     var editingLimits by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val icon = client.icon
+    val chips = listOf(
+        ClientChipAction(R.drawable.ic_edit, "Name") { editingNickname = true },
+        ClientChipAction(
+            if (record.blocked) R.drawable.ic_person_check else R.drawable.ic_person_cancel,
+            if (record.blocked) "Unblock" else "Block",
+        ) { onToggleBlocked() },
+        ClientChipAction(R.drawable.ic_auto_timer, "Limit") { editingLimits = true },
+        ClientChipAction(R.drawable.ic_query_stats, "Status") {
+            scope.launch {
+                try {
+                    statsSheet = onQueryStats()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    snackbarHostState.showClientError(e)
+                }
+            }
+        },
+    )
 
-    Box {
-        ClientRowLayout(
-            icon = icon,
-            title = title,
-            rows = labeledRows,
-            rateText = rateText,
-            blocked = record.blocked,
-            onClick = { expanded = true },
-        )
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            modifier = Modifier.nonInteractiveVerticalScrollbar(menuScrollState.scrollIndicatorState),
-            scrollState = menuScrollState,
-        ) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.clients_popup_nickname)) },
-                leadingIcon = { MenuItemIcon(R.drawable.ic_edit) },
-                onClick = {
-                    expanded = false
-                    editingNickname = true
-                },
-            )
-            DropdownMenuItem(
-                text = {
-                    Text(stringResource(if (record.blocked) R.string.clients_popup_unblock else R.string.clients_popup_block))
-                },
-                leadingIcon = {
-                    MenuItemIcon(if (record.blocked) R.drawable.ic_person_check else R.drawable.ic_person_cancel)
-                },
-                onClick = {
-                    expanded = false
-                    onToggleBlocked()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text("Speed and data limits") },
-                leadingIcon = { MenuItemIcon(R.drawable.ic_auto_timer) },
-                onClick = {
-                    expanded = false
-                    editingLimits = true
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.clients_popup_stats)) },
-                leadingIcon = { MenuItemIcon(R.drawable.ic_query_stats) },
-                onClick = {
-                    expanded = false
-                    scope.launch {
-                        try {
-                            statsSheet = onQueryStats()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            snackbarHostState.showClientError(e)
-                        }
-                    }
-                },
-            )
-        }
-    }
+    ClientRowLayout(
+        icon = client.icon,
+        title = title,
+        statusDot = statusDot,
+        rows = labeledRows,
+        chips = chips,
+        rateText = rateText,
+        blocked = record.blocked,
+    )
 
     if (editingNickname) {
         val focusRequester = rememberDialogFocusRequester()
@@ -382,18 +340,30 @@ private fun ClientRow(
     }
 }
 
-private data class LabeledRow(val label: String, val value: String, val dotColor: Color? = null)
+private data class LabeledRow(val label: String, val value: String)
+
+private data class ClientChipAction(@DrawableRes val icon: Int, val label: String, val onClick: () -> Unit)
+
+private val previewChips
+    get() = listOf(
+        ClientChipAction(R.drawable.ic_edit, "Name") {},
+        ClientChipAction(R.drawable.ic_person_cancel, "Block") {},
+        ClientChipAction(R.drawable.ic_auto_timer, "Limit") {},
+        ClientChipAction(R.drawable.ic_query_stats, "Status") {},
+    )
 
 private fun formatClientAddress(ip: InetAddress) = ip.hostAddress?.substringBefore('%') ?: ip.toString()
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ClientRowLayout(
     @DrawableRes icon: Int,
     title: String,
+    statusDot: Color,
     rows: List<LabeledRow>,
+    chips: List<ClientChipAction>,
     rateText: String?,
     blocked: Boolean,
-    onClick: () -> Unit,
 ) {
     PreferenceRow(
         titleContent = {
@@ -401,13 +371,25 @@ private fun ClientRowLayout(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(modifier = Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     RowSelectionContainer {
                         Text(
                             text = title,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             textDecoration = if (blocked) TextDecoration.LineThrough else null,
                         )
                     }
+                    Box(
+                        modifier = Modifier
+                            .padding(start = 8.dp)
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(statusDot),
+                    )
                 }
                 rateText?.let {
                     Text(
@@ -426,19 +408,27 @@ private fun ClientRowLayout(
                             modifier = Modifier.width(88.dp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        if (row.dotColor != null) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.CenterVertically)
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(row.dotColor),
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                        }
                         RowSelectionContainer {
                             Text(text = row.value, color = MaterialTheme.colorScheme.onSurface)
                         }
+                    }
+                }
+                FlowRow(
+                    modifier = Modifier.padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    chips.forEach { chip ->
+                        ElevatedAssistChip(
+                            onClick = chip.onClick,
+                            label = { Text(chip.label) },
+                            leadingIcon = {
+                                Icon(
+                                    painter = painterResource(chip.icon),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                        )
                     }
                 }
             }
@@ -450,7 +440,6 @@ private fun ClientRowLayout(
                 modifier = Modifier.size(24.dp),
             )
         },
-        onClick = onClick,
     )
 }
 
@@ -565,45 +554,40 @@ private fun ClientsConnectedPreview() {
                     ClientRowLayout(
                         icon = R.drawable.ic_network_wifi,
                         title = "Pixel 9",
+                        statusDot = MaterialTheme.colorScheme.tertiary,
                         rows = listOf(
                             LabeledRow("MAC", "02:00:00:12:34:56"),
-                            LabeledRow("IPv4", "192.168.43.23"),
+                            LabeledRow("IPv4", "192.168.43.23 \u00B7 wlan0"),
                             LabeledRow("IPv6", "fd00::23"),
-                            LabeledRow("Interface", "wlan0"),
-                            LabeledRow("Status", "Online", MaterialTheme.colorScheme.tertiary),
                         ),
+                        chips = previewChips,
                         rateText = "${'\u25B2'} 128 KB/s ${'\u25BC'} 2.1 MB/s",
                         blocked = false,
-                        onClick = {},
                     )
                 }
                 row("usb") {
                     ClientRowLayout(
                         icon = R.drawable.ic_usb,
                         title = "7a:3f:11:90:2c:0d",
-                        rows = listOf(
-                            LabeledRow("IPv4", "172.20.10.4"),
-                            LabeledRow("Interface", "rndis0"),
-                            LabeledRow("Status", "Online", MaterialTheme.colorScheme.tertiary),
-                        ),
+                        statusDot = MaterialTheme.colorScheme.tertiary,
+                        rows = listOf(LabeledRow("IPv4", "172.20.10.4 \u00B7 rndis0")),
+                        chips = previewChips,
                         rateText = "${'\u25B2'} 8 KB/s ${'\u25BC'} 64 KB/s",
                         blocked = true,
-                        onClick = {},
                     )
                 }
                 row("laptop") {
                     ClientRowLayout(
                         icon = R.drawable.ic_lan,
                         title = "Work laptop",
+                        statusDot = MaterialTheme.colorScheme.error,
                         rows = listOf(
                             LabeledRow("MAC", "3c:22:fb:01:aa:90"),
-                            LabeledRow("IPv4", "192.168.50.12"),
-                            LabeledRow("Interface", "eth0"),
-                            LabeledRow("Status", "Online", MaterialTheme.colorScheme.tertiary),
+                            LabeledRow("IPv4", "192.168.50.12 \u00B7 eth0"),
                         ),
+                        chips = previewChips,
                         rateText = null,
                         blocked = false,
-                        onClick = {},
                     )
                 }
             }

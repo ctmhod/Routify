@@ -78,9 +78,9 @@ object XrayController {
         get() = prefs.getBoolean("phone_vpn", true)
         set(v) = prefs.edit().putBoolean("phone_vpn", v).apply()
 
-    /** Off (default): when the server passes nothing, hotspot clients keep the normal connection. On: they are blocked until it works. */
+    /** On (default): when the server passes nothing, hotspot clients are blocked until it works. Off: they keep the normal connection. */
     var blockOnFail: Boolean
-        get() = prefs.getBoolean("block_on_fail", false)
+        get() = prefs.getBoolean("block_on_fail", true)
         set(v) = prefs.edit().putBoolean("block_on_fail", v).apply()
 
     /** On (default): the connection is checked every 10 s and restarted when it stalls; Wi-Fi and CPU stay awake while connected. */

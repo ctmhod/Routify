@@ -150,8 +150,8 @@ fun ClientLimitsDialog(mac: String, deviceName: String, onDismiss: () -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     NumberField("Down", down, { down = it }, "default", Modifier.weight(1f), centered = true)
                     NumberField("Up", up, { up = it }, "default", Modifier.weight(1f), centered = true)
-                    NumberField("Quota", quota, { quota = it }, "default", Modifier.weight(1f), centered = true)
                 }
+                NumberField("Quota", quota, { quota = it }, "default", Modifier.fillMaxWidth(), centered = true)
                 Text(
                     "Reset",
                     modifier = Modifier.fillMaxWidth(),

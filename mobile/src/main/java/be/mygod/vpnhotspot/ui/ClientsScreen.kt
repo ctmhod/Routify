@@ -86,7 +86,17 @@ fun ClientsScreen(model: ClientViewModel, snackbarHostState: SnackbarHostState) 
     val inspectionMode = LocalInspectionMode.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val modelRows by model.clientRows.collectAsStateWithLifecycle()
-    val rows = if (ClientCardsQa.enabled) remember { ClientCardsQa.fakeRows() } else modelRows
+    val rows = if (ClientCardsQa.enabled) {
+        // Throwaway QA hook (never merged): fake cards, but the per-card record stays live from Room,
+        // so Block/nickname toggles flow through the real database path.
+        val fake = remember { ClientCardsQa.fakeRows() }
+        fake.map { row ->
+            val rec by remember(row.client.mac) {
+                be.mygod.vpnhotspot.room.AppDatabase.instance.clientRecordDao.lookupOrDefaultFlow(row.client.mac)
+            }.collectAsStateWithLifecycle(initialValue = row.record)
+            row.copy(record = rec)
+        }
+    } else modelRows
     val noRoot by model.noRoot.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val blockServiceInactive = stringResource(R.string.clients_popup_block_service_inactive)

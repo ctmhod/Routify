@@ -11,16 +11,23 @@ adb logcat -c
 adb shell am start -W -n $PK/be.mygod.vpnhotspot.MainActivity >/dev/null; sleep 15; shot tethering
 adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml rp-out/tethering.xml >/dev/null 2>&1
 grep -qi "Repeater" rp-out/tethering.xml && log "PASS Tethering page with Repeater row shown" || log "NOTE no Repeater row (no Wi-Fi Direct on emulator)"
-# try the Repeater switch if present: find the Repeater row and tap its right side
+# tap the real Repeater switch (node with content-desc Repeater and checkable)
 python3 - <<'PY' > rp-out/rep.xy
 import re
 x=open('rp-out/tethering.xml',encoding='utf-8',errors='ignore').read()
 for tag in re.findall(r'<node[^>]*>',x):
-    if 'Repeater' in tag:
+    if 'content-desc="Repeater"' in tag and 'checkable="true"' in tag:
         b=re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',tag)
-        if b: print(int(b.group(3))-60,(int(b.group(2))+int(b.group(4)))//2); break
+        if b: print((int(b.group(1))+int(b.group(3)))//2,(int(b.group(2))+int(b.group(4)))//2); break
 PY
-if [ -s rp-out/rep.xy ]; then adb shell input tap $(cat rp-out/rep.xy); sleep 8; shot after-toggle; log "tapped Repeater switch"; sleep 30; shot after-30s; fi
+if [ -s rp-out/rep.xy ]; then
+  adb shell input tap $(cat rp-out/rep.xy); log "tapped Repeater switch at $(cat rp-out/rep.xy)"
+  for t in 3 10 30 45 70; do
+    sleep $((t==3?3:(t==10?7:(t==30?20:(t==45?15:25))))); shot toggle-${t}s
+    adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml rp-out/toggle-${t}s.xml >/dev/null 2>&1
+    log "t=${t}s: $(grep -o 'Starting the group[^"]*\|Trying again[^"]*\|Running on[^"]*\|Wi-Fi Direct[^"]*\|P2P[^"]*\|not supported[^"]*' rp-out/toggle-${t}s.xml | head -3 | tr '\n' '|')"
+  done
+else log "FAIL could not find Repeater switch"; fi
 adb logcat -d > rp-out/logcat.txt
 grep -q "FATAL EXCEPTION" rp-out/logcat.txt && log "FATAL" || log "no fatal"
 grep -i "repeater" rp-out/logcat.txt | head -20 >> $R

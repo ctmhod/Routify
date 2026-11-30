@@ -65,6 +65,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -196,24 +197,22 @@ fun CompactSettingsColumn(
     ) { measurables, constraints ->
         val width = constraints.maxWidth
         val childConstraints = constraints.copy(minWidth = width, maxWidth = width, minHeight = 0)
-        // Natural (unclipped) heights via intrinsics: a Measurable may not be measured twice in one
-        // pass, so the shrink decision has to come from maxIntrinsicHeight, not a probe measure.
-        val natural = measurables.map { it.maxIntrinsicHeight(width) }
-        val totalNatural = natural.sum()
-        val placeables = if (totalNatural <= constraints.maxHeight || natural.any { it == Constraints.Infinity }) {
-            // fits (or an intrinsic is unusable): every child measured once at its natural height
-            measurables.map { it.measure(childConstraints) }
-        } else {
-            // Genuine overflow: shrink every child proportionally, one measure each.
-            val scale = constraints.maxHeight.toFloat() / totalNatural
-            measurables.mapIndexed { index, measurable ->
-                measurable.measure(childConstraints.copy(maxHeight = (natural[index] * scale).toInt()))
-            }
-        }
+        // One measure per child at its natural height (a Measurable may not be measured twice
+        // in one pass). On genuine overflow, squish the whole column visually with a uniform
+        // vertical scale: nothing is clipped, and Compose keeps pointer input in sync with the
+        // layer transform, so every row stays tappable.
+        val placeables = measurables.map { it.measure(childConstraints) }
+        val total = placeables.sumOf { it.height }
+        val scale = if (total > constraints.maxHeight && total > 0) {
+            constraints.maxHeight.toFloat() / total
+        } else 1f
         layout(width, constraints.maxHeight) {
-            var y = 0
+            var y = 0f
             for (placeable in placeables) {
-                placeable.place(0, y)
+                placeable.placeWithLayer(0, (y * scale).toInt()) {
+                    scaleY = scale
+                    transformOrigin = TransformOrigin(0.5f, 0f)
+                }
                 y += placeable.height
             }
         }

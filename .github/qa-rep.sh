@@ -26,6 +26,7 @@ for tag in re.findall(r'<node[^>]*>',x):
         if b: print((int(b.group(1))+int(b.group(3)))//2,(int(b.group(2))+int(b.group(4)))//2); break
 PY
 if [ -s rp-out/rep.xy ]; then
+  adb shell dumpsys deviceidle whitelist +$PK >/dev/null 2>&1
   adb shell input tap $(cat rp-out/rep.xy); log "tapped Repeater switch at $(cat rp-out/rep.xy)"
   for t in 3 10 30 45 70; do
     sleep $((t==3?3:(t==10?7:(t==30?20:(t==45?15:25))))); shot toggle-${t}s

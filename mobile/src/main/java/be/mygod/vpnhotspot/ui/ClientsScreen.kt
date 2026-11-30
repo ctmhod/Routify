@@ -2,18 +2,21 @@ package be.mygod.vpnhotspot.ui
 
 import android.content.Context
 import android.content.res.Configuration
-import android.os.Build
-import android.os.SystemClock
 import android.text.format.Formatter
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -41,11 +44,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -59,7 +63,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import be.mygod.vpnhotspot.R
-import be.mygod.vpnhotspot.client.Client
 import be.mygod.vpnhotspot.client.ClientViewModel
 import be.mygod.vpnhotspot.room.ClientStats
 import be.mygod.vpnhotspot.room.TrafficStatsSource
@@ -70,6 +73,7 @@ import be.mygod.vpnhotspot.util.toPluralInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import timber.log.Timber
+import java.net.InetAddress
 import java.text.NumberFormat
 
 @Composable
@@ -174,53 +178,43 @@ private fun ClientRow(
     val client = row.client
     val record = row.record
     val context = LocalContext.current
-    val linkStyles = rememberNetworkAddressLinkStyles()
-    val neighbourStateIncomplete = stringResource(R.string.connected_state_incomplete)
-    val neighbourStateValid = stringResource(R.string.connected_state_valid)
-    val neighbourStateFailed = stringResource(R.string.connected_state_failed)
     val nickname = record.nickname
     LaunchedEffect(client.mac, record) {
         if (record.nickname.isEmpty() && record.macLookupPending) onPendingMacLookup()
     }
-    val title = buildAnnotatedString {
-        if (nickname.isNotEmpty()) append(nickname) else appendClientAddress(client, client.iface, linkStyles)
+    val title = if (nickname.isNotEmpty()) nickname.text else client.macString
+    val ipv4 = client.ip.keys.filter { it.address.size == 4 }
+    val ipv6 = client.ip.keys.filter { it.address.size == 16 }
+    val knownStates = client.ip.values.map { it.state }.filter {
+        it == NeighbourState.NEIGHBOUR_STATE_VALID ||
+                it == NeighbourState.NEIGHBOUR_STATE_INCOMPLETE ||
+                it == NeighbourState.NEIGHBOUR_STATE_FAILED
     }
-    val description = buildAnnotatedString {
-        fun line(content: AnnotatedString.Builder.() -> Unit) {
-            if (length > 0) append('\n')
-            content()
+    val statusText: String
+    val statusColor: Color
+    when {
+        knownStates.isEmpty() || knownStates.any { it == NeighbourState.NEIGHBOUR_STATE_VALID } -> {
+            statusText = "Online"
+            statusColor = MaterialTheme.colorScheme.tertiary
         }
-        if (nickname.isNotEmpty()) line {
-            appendClientAddress(client, client.iface, linkStyles)
+        knownStates.any { it == NeighbourState.NEIGHBOUR_STATE_INCOMPLETE } -> {
+            statusText = "Incomplete"
+            statusColor = MaterialTheme.colorScheme.onSurfaceVariant
         }
-        client.ifaces.forEach {
-            if (it == client.iface) return@forEach
-            line { appendClientAddress(client, it, linkStyles) }
+        else -> {
+            statusText = "Failed"
+            statusColor = MaterialTheme.colorScheme.error
         }
-        if (Build.VERSION.SDK_INT >= 37) client.wifiP2pConnectionInfo?.let { info ->
-            wifiP2pConnectionInfoLabel(context, info)?.let { line { append(it) } }
-        }
-        client.ip.entries.forEach { (ip, info) ->
-            line {
-                appendIpAddress(ip, linkStyles)
-                info.address?.let { append("/${it.prefixLength}") }
-                append(when (info.state) {
-                    NeighbourState.NEIGHBOUR_STATE_UNSET -> ""
-                    NeighbourState.NEIGHBOUR_STATE_INCOMPLETE -> neighbourStateIncomplete
-                    NeighbourState.NEIGHBOUR_STATE_VALID -> neighbourStateValid
-                    NeighbourState.NEIGHBOUR_STATE_FAILED -> neighbourStateFailed
-                    is NeighbourState.Unrecognized -> error("Invalid neighbour state ${info.state.value}")
-                })
-                if (info.address != null) {
-                    info.hostname?.let { append(" \u2192\u201c$it\u201d") }
-                    val delta = System.currentTimeMillis() - SystemClock.elapsedRealtime()
-                    append(" \u23f3${context.formatTimestamp(info.deprecationTime + delta)}")
-                }
-            }
-        }
+    }
+    val labeledRows = buildList {
+        if (nickname.isNotEmpty()) add(LabeledRow("MAC", client.macString))
+        if (ipv4.isNotEmpty()) add(LabeledRow("IPv4", ipv4.joinToString("\n") { formatClientAddress(it) }))
+        if (ipv6.isNotEmpty()) add(LabeledRow("IPv6", ipv6.joinToString("\n") { formatClientAddress(it) }))
+        if (client.ifaces.isNotEmpty()) add(LabeledRow("Interface", client.ifaces.joinToString(", ")))
+        add(LabeledRow("Status", statusText, statusColor))
     }
     val rateText = row.rate?.let { rate ->
-        "${'\u25B2'} ${Formatter.formatFileSize(context, rate.send)}/s\t\t" +
+        "${'\u25B2'} ${Formatter.formatFileSize(context, rate.send)}/s " +
                 "${'\u25BC'} ${Formatter.formatFileSize(context, rate.receive)}/s"
     }
     var expanded by remember { mutableStateOf(false) }
@@ -235,7 +229,7 @@ private fun ClientRow(
         ClientRowLayout(
             icon = icon,
             title = title,
-            description = description,
+            rows = labeledRows,
             rateText = rateText,
             blocked = record.blocked,
             onClick = { expanded = true },
@@ -388,32 +382,65 @@ private fun ClientRow(
     }
 }
 
+private data class LabeledRow(val label: String, val value: String, val dotColor: Color? = null)
+
+private fun formatClientAddress(ip: InetAddress) = ip.hostAddress?.substringBefore('%') ?: ip.toString()
+
 @Composable
 private fun ClientRowLayout(
     @DrawableRes icon: Int,
-    title: AnnotatedString,
-    description: AnnotatedString,
+    title: String,
+    rows: List<LabeledRow>,
     rateText: String?,
     blocked: Boolean,
     onClick: () -> Unit,
 ) {
     PreferenceRow(
         titleContent = {
-            RowSelectionContainer {
-                Text(
-                    text = title,
-                    textDecoration = if (blocked) TextDecoration.LineThrough else null,
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(modifier = Modifier.weight(1f)) {
+                    RowSelectionContainer {
+                        Text(
+                            text = title,
+                            textDecoration = if (blocked) TextDecoration.LineThrough else null,
+                        )
+                    }
+                }
+                rateText?.let {
+                    Text(
+                        text = it,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         },
         summaryContent = {
-            Column {
-                if (description.text.isNotEmpty()) {
-                    RowSelectionContainer {
-                        Text(description)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                rows.forEach { row ->
+                    Row {
+                        Text(
+                            text = row.label,
+                            modifier = Modifier.width(88.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (row.dotColor != null) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.CenterVertically)
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(row.dotColor),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                        }
+                        RowSelectionContainer {
+                            Text(text = row.value, color = MaterialTheme.colorScheme.onSurface)
+                        }
                     }
                 }
-                rateText?.let { Text(it) }
             }
         },
         iconContent = {
@@ -425,14 +452,6 @@ private fun ClientRowLayout(
         },
         onClick = onClick,
     )
-}
-
-private fun AnnotatedString.Builder.appendClientAddress(client: Client, iface: String?, linkStyles: TextLinkStyles) {
-    appendMacAddress(client.macString, linkStyles)
-    iface?.let {
-        append('%')
-        append(it)
-    }
 }
 
 private suspend fun SnackbarHostState.showClientError(e: Exception) {
@@ -545,11 +564,15 @@ private fun ClientsConnectedPreview() {
                 row("pixel") {
                     ClientRowLayout(
                         icon = R.drawable.ic_network_wifi,
-                        title = AnnotatedString("Pixel 9"),
-                        description = AnnotatedString(
-                            "02:00:00:12:34:56%wlan0\n192.168.43.23 (reachable)\nfd00::23 (reachable)",
+                        title = "Pixel 9",
+                        rows = listOf(
+                            LabeledRow("MAC", "02:00:00:12:34:56"),
+                            LabeledRow("IPv4", "192.168.43.23"),
+                            LabeledRow("IPv6", "fd00::23"),
+                            LabeledRow("Interface", "wlan0"),
+                            LabeledRow("Status", "Online", MaterialTheme.colorScheme.tertiary),
                         ),
-                        rateText = "${'\u25B2'} 128 KB/s\t\t${'\u25BC'} 2.1 MB/s",
+                        rateText = "${'\u25B2'} 128 KB/s ${'\u25BC'} 2.1 MB/s",
                         blocked = false,
                         onClick = {},
                     )
@@ -557,9 +580,13 @@ private fun ClientsConnectedPreview() {
                 row("usb") {
                     ClientRowLayout(
                         icon = R.drawable.ic_usb,
-                        title = AnnotatedString("7a:3f:11:90:2c:0d%rndis0"),
-                        description = AnnotatedString("172.20.10.4 (reachable)"),
-                        rateText = "${'\u25B2'} 8 KB/s\t\t${'\u25BC'} 64 KB/s",
+                        title = "7a:3f:11:90:2c:0d",
+                        rows = listOf(
+                            LabeledRow("IPv4", "172.20.10.4"),
+                            LabeledRow("Interface", "rndis0"),
+                            LabeledRow("Status", "Online", MaterialTheme.colorScheme.tertiary),
+                        ),
+                        rateText = "${'\u25B2'} 8 KB/s ${'\u25BC'} 64 KB/s",
                         blocked = true,
                         onClick = {},
                     )
@@ -567,9 +594,12 @@ private fun ClientsConnectedPreview() {
                 row("laptop") {
                     ClientRowLayout(
                         icon = R.drawable.ic_lan,
-                        title = AnnotatedString("Work laptop"),
-                        description = AnnotatedString(
-                            "3c:22:fb:01:aa:90%eth0\n192.168.50.12 (reachable)",
+                        title = "Work laptop",
+                        rows = listOf(
+                            LabeledRow("MAC", "3c:22:fb:01:aa:90"),
+                            LabeledRow("IPv4", "192.168.50.12"),
+                            LabeledRow("Interface", "eth0"),
+                            LabeledRow("Status", "Online", MaterialTheme.colorScheme.tertiary),
                         ),
                         rateText = null,
                         blocked = false,

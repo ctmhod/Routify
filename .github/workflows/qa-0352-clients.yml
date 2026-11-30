@@ -164,6 +164,25 @@ jobs:
           log('NAME DIALOG OK = '+str(any(t.startswith('Nickname for') for t in nt) and 'Nickname' in nt))
           adb('shell input keyevent KEYCODE_BACK'); time.sleep(1)
           adb('shell input keyevent KEYCODE_BACK'); time.sleep(2)
+          # Limit chip opens the Limits dialog (centered, segmented bars)
+          log('LIMIT CHIP TAPPED = '+str(tap_text('Limit')))
+          time.sleep(2); shot('limits-dialog')
+          lt=texts(); log('LIMITS TEXTS: '+', '.join(lt[:32]))
+          lwant=['Limits','Reset','When used up','Manual','Day','Week','Month','Block','Slow to','Down kB/s','Up kB/s','Quota MB','Cancel','OK']
+          lmissing=[w for w in lwant if w not in lt]
+          log('LIMITS MISSING: '+str(lmissing))
+          log('LIMITS NO DEFAULT SEGMENT = '+str('Default' not in lt and 'Default (Block)' not in lt))
+          for t,d,b in nodes():
+              if t=='Limits': log('TITLE CENTERED = '+str(abs((b[0]+b[2])//2-W//2)<60))
+          log('LIMITS DIALOG OK = '+str(not lmissing))
+          # select Slow to -> full-width field appears with the stored/default value
+          log('SLOW TO TAPPED = '+str(tap_text('Slow to')))
+          time.sleep(2); shot('limits-dialog-slowto')
+          st=texts(); log('SLOWTO TEXTS: '+', '.join(st[:32]))
+          log('SLOW TO FIELD OK = '+str('Slow down to (kB/s)' in st))
+          log('SLOW FIELD VALUE 32 = '+str(any(t=='32' for t in st)))
+          adb('shell input keyevent KEYCODE_BACK'); time.sleep(1)
+          adb('shell input keyevent KEYCODE_BACK'); time.sleep(2)
           fatal=sh("adb logcat -d | grep -E 'FATAL EXCEPTION' | head -3").strip()
           log('CRASH: '+(fatal or 'none'))
           open(f'report-{PFX}.txt','w').write('\n'.join(R))

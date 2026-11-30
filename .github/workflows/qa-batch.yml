@@ -188,6 +188,17 @@ jobs:
               ys=[b[1] for b in chipbounds.values()]
               log('CHIPS ONE ROW = '+str(max(ys)-min(ys)<20))
           else: log('CHIPS ONE ROW = False')
+          # --- Status sheet: Sent/Received totals must refresh while the sheet stays open ---
+          log('STATUS CHIP TAPPED = '+str(tap_text('Status')))
+          time.sleep(3); shot('stats-sheet')
+          tx1=texts()
+          log('STATS SHEET TEXTS 1: '+', '.join(tx1))
+          time.sleep(6); shot('stats-sheet-later')
+          tx2=texts()
+          log('STATS SHEET TEXTS 2: '+', '.join(tx2))
+          log('STATS SHEET OPEN = '+str('Packets' in tx1))
+          log('STATS TOTALS REFRESH WHILE OPEN = '+str(tx1!=tx2 and 'Packets' in tx2))
+          adb('shell input keyevent 4'); time.sleep(3)
           # --- Settings: row renamed, maintenance row gone ---
           nav(3); time.sleep(3)
           shot('settings-top')

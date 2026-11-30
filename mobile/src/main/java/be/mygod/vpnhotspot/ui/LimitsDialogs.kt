@@ -5,15 +5,20 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AlertDialogDefaults
+import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -109,6 +114,7 @@ private fun <T : Any> SegmentedChoices(
 }
 
 /** Speed and data limits for one device, opened from the Clients page. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ClientLimitsDialog(mac: String, deviceName: String, onDismiss: () -> Unit) {
     val context = LocalContext.current
@@ -133,22 +139,34 @@ fun ClientLimitsDialog(mac: String, deviceName: String, onDismiss: () -> Unit) {
         OverAction.BLOCK -> "Block"
         OverAction.THROTTLE -> "Slow to"
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text("Limits", modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    // BasicAlertDialog with an even outer padding, so the space above the title matches the space below the buttons.
+    BasicAlertDialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = AlertDialogDefaults.shape,
+            color = AlertDialogDefaults.containerColor,
+            tonalElevation = AlertDialogDefaults.TonalElevation,
+        ) {
+            Column(Modifier.padding(24.dp)) {
+            Column(
+                // Only a tiny screen makes this scroll; the buttons stay pinned below.
+                modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
                 Text(
-                    "Leave a field empty to use the default from Settings. 0 means no limit.",
+                    "Limits",
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.headlineSmall,
+                )
+                Text(
+                    "Speeds in kB/s, quota in MB. Leave a field empty to use the default from Settings. 0 means no limit.",
                     modifier = Modifier.fillMaxWidth(),
                     textAlign = TextAlign.Center,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NumberField("Down kB/s", down, { down = it }, "default", Modifier.weight(1f), centered = true)
-                    NumberField("Up kB/s", up, { up = it }, "default", Modifier.weight(1f), centered = true)
-                    NumberField("Quota MB", quota, { quota = it }, "default", Modifier.weight(1f), centered = true)
+                    NumberField("Down", down, { down = it }, "default", Modifier.weight(1f), centered = true)
+                    NumberField("Up", up, { up = it }, "default", Modifier.weight(1f), centered = true)
+                    NumberField("Quota", quota, { quota = it }, "default", Modifier.weight(1f), centered = true)
                 }
                 Text(
                     "Reset",
@@ -193,28 +211,28 @@ fun ClientLimitsDialog(mac: String, deviceName: String, onDismiss: () -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("Reset usage") }
             }
-        },
-        confirmButton = {
-            DialogConfirmButton(onClick = {
-                LimitsStore.setOverride(mac, LimitOverride(
-                    down = down.toLongOrNull(),
-                    up = up.toLongOrNull(),
-                    quota = quota.toLongOrNull(),
-                    rule = if (rule == defaults.rule) null else rule,
-                    action = if (action == defaults.action) null else action,
-                    throttle = if (action == OverAction.THROTTLE) {
-                        throttle.toLongOrNull()?.takeIf { it > 0 } ?: DEFAULT_THROTTLE_KB
-                    } else null,
-                ))
-                LimitsEnforcer.ensureRunning()
-                LimitsEnforcer.requestUpdate()
-                onDismiss()
-            }) { Text(stringResourceOk()) }
-        },
-        dismissButton = {
-            DialogDismissButton(onClick = onDismiss) { Text("Cancel") }
-        },
-    )
+            Spacer(Modifier.height(16.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                DialogDismissButton(onClick = onDismiss) { Text("Cancel") }
+                DialogConfirmButton(onClick = {
+                    LimitsStore.setOverride(mac, LimitOverride(
+                        down = down.toLongOrNull(),
+                        up = up.toLongOrNull(),
+                        quota = quota.toLongOrNull(),
+                        rule = if (rule == defaults.rule) null else rule,
+                        action = if (action == defaults.action) null else action,
+                        throttle = if (action == OverAction.THROTTLE) {
+                            throttle.toLongOrNull()?.takeIf { it > 0 } ?: DEFAULT_THROTTLE_KB
+                        } else null,
+                    ))
+                    LimitsEnforcer.ensureRunning()
+                    LimitsEnforcer.requestUpdate()
+                    onDismiss()
+                }) { Text(stringResourceOk()) }
+            }
+            }
+        }
+    }
 }
 
 @Composable

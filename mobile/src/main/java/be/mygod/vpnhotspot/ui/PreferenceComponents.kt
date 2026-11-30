@@ -120,6 +120,7 @@ fun Modifier.nonInteractiveVerticalScrollbar(state: ScrollIndicatorState?) = sta
 @Composable
 fun SettingsList(
     modifier: Modifier = Modifier,
+    showScrollbar: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(vertical = 8.dp),
     content: LazyListScope.() -> Unit,
 ) {
@@ -128,7 +129,10 @@ fun SettingsList(
         state = state,
         modifier = modifier
             .fillMaxSize()
-            .nonInteractiveVerticalScrollbar(state.scrollIndicatorState),
+            .then(
+                if (showScrollbar) Modifier.nonInteractiveVerticalScrollbar(state.scrollIndicatorState)
+                else Modifier,
+            ),
         contentPadding = contentPadding,
         content = content,
     )

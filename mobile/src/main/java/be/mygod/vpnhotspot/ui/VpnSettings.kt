@@ -111,7 +111,7 @@ fun VpnCoverageRow() {
         entrySummary = { when (it) {
             0 -> AnnotatedString("Only this phone or tablet uses the VPN, like a normal VPN app. Nothing is shared. Android asks for permission the first time.")
             2 -> AnnotatedString("Also puts this phone or tablet on the VPN, like a normal VPN app. Android asks for permission the first time.")
-            else -> AnnotatedString("Only devices on your hotspot use the VPN. This phone or tablet does not. No permission prompt from Android.")
+            else -> AnnotatedString("Only devices on your hotspot use the VPN. This phone or tablet does not use it.")
         } },
         onDismissRequest = { sel = false },
         onSelect = {

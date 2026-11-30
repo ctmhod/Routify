@@ -8,29 +8,52 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import be.mygod.vpnhotspot.xray.XrayServer
 
 @Composable
-private fun Pick(label: String, value: String, options: List<String>, emptyLabel: String = "none", onPick: (String) -> Unit) {
+private fun Pick(label: String, value: String, options: List<String>, emptyLabel: String = "none",
+                 mod: Modifier = Modifier, onPick: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    Column {
-        Text(label, style = MaterialTheme.typography.bodySmall)
-        Box {
-            OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
-                Text(value.ifEmpty { emptyLabel }, Modifier.weight(1f))
-                Text("v")
-            }
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                options.forEach { o -> DropdownMenuItem(text = { Text(o.ifEmpty { emptyLabel }) }, onClick = { onPick(o); open = false }) }
-            }
+    Box(mod) {
+        OutlinedTextField(
+            value = value.ifEmpty { emptyLabel },
+            onValueChange = {},
+            readOnly = true,
+            label = { Text(label) },
+            trailingIcon = { Text("\u25BE") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyMedium,
+        )
+        Box(
+            Modifier
+                .matchParentSize()
+                .semantics { contentDescription = "$label: ${value.ifEmpty { emptyLabel }}" }
+                .clickable { open = true },
+        )
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            options.forEach { o -> DropdownMenuItem(text = { Text(o.ifEmpty { emptyLabel }) }, onClick = { onPick(o); open = false }) }
         }
     }
 }
 
-/** Edit screen for one saved server. Changes apply the next time you connect. */
+@Composable
+private fun SectionHeader(text: String) {
+    Text(
+        text,
+        modifier = Modifier.padding(top = 6.dp),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+/** Edit screen for one saved server. Saving the server in use reconnects the VPN with the new settings. */
 @Composable
 fun ServerEditor(start: XrayServer, inUse: Boolean, onClose: () -> Unit, onSave: (XrayServer) -> Unit, isNew: Boolean = false) {
     var s by remember { mutableStateOf(start) }
@@ -43,7 +66,12 @@ fun ServerEditor(start: XrayServer, inUse: Boolean, onClose: () -> Unit, onSave:
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = onClose) { Text("Close") }
-                    Text(if (isNew) "Add server by hand" else "Edit server (${s.protocol})", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        if (isNew) "Add server by hand" else "Edit server (${s.protocol})",
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleMedium,
+                        textAlign = TextAlign.Center,
+                    )
                     Button(onClick = {
                         val p = port.trim().toIntOrNull()
                         val msg = when {
@@ -58,33 +86,45 @@ fun ServerEditor(start: XrayServer, inUse: Boolean, onClose: () -> Unit, onSave:
                     }) { Text("Save") }
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (inUse) Text("This server is connected. Changes apply the next time you connect.", style = MaterialTheme.typography.bodySmall)
+                    if (inUse) Text("This server is connected. Saving applies the changes and reconnects the VPN.", style = MaterialTheme.typography.bodySmall)
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     if (isNew) Pick("Protocol", s.protocol, listOf("vless", "vmess")) { s = s.copy(protocol = it) }
+                    SectionHeader("SERVER")
                     field("Remarks", s.name, { s = s.copy(name = it) })
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         field("Address", s.host, { s = s.copy(host = it) }, Modifier.weight(2f))
                         field("Port", port, { port = it.filter(Char::isDigit).take(5) }, Modifier.weight(1f))
                     }
                     field("User ID", s.id, { s = s.copy(id = it) })
-                    if (s.protocol == "vmess") {
-                        Pick("Encrypt method", s.vmessCipher, listOf("auto", "aes-128-gcm", "chacha20-poly1305", "none", "zero")) { s = s.copy(vmessCipher = it) }
-                        field("Alter ID", s.alterId.toString(), { s = s.copy(alterId = it.filter(Char::isDigit).take(4).toIntOrNull() ?: 0) })
-                    } else {
-                        Pick("Flow", s.flow, listOf("", "xtls-rprx-vision")) { s = s.copy(flow = it) }
+                    if (s.protocol == "vmess") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Pick("Encrypt method", s.vmessCipher, listOf("auto", "aes-128-gcm", "chacha20-poly1305", "none", "zero"), mod = Modifier.weight(1f)) { s = s.copy(vmessCipher = it) }
+                        field("Alter ID", s.alterId.toString(), { s = s.copy(alterId = it.filter(Char::isDigit).take(4).toIntOrNull() ?: 0) }, Modifier.weight(1f))
                     }
-                    Pick("Transfer protocol", s.network, listOf("tcp", "ws", "grpc", "httpupgrade", "xhttp")) { s = s.copy(network = it) }
-                    if (s.network in listOf("ws", "httpupgrade", "xhttp")) field("Host", s.wsHost, { s = s.copy(wsHost = it) })
-                    if (s.network != "tcp") field(if (s.network == "grpc") "Service name" else "Path (for example /server_path)", s.path, { s = s.copy(path = it) })
-                    Pick("TLS type", s.security, listOf("none", "tls", "reality")) { s = s.copy(security = it) }
-                    if (s.security != "none") {
-                        field("Server Name Indication (SNI)", s.sni, { s = s.copy(sni = it) })
-                        Pick("Fingerprint", s.fingerprint, listOf("", "go", "chrome", "firefox", "safari", "ios", "android", "edge", "random", "randomized"), emptyLabel = "default (android)") { s = s.copy(fingerprint = it) }
-                        Pick("Alpn", s.alpn, listOf("", "h2", "http/1.1", "h2,http/1.1"), emptyLabel = "default (http/1.1)") { s = s.copy(alpn = it) }
+                    SectionHeader("TRANSPORT")
+                    if (s.protocol != "vmess") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Pick("Flow", s.flow, listOf("", "xtls-rprx-vision"), mod = Modifier.weight(1f)) { s = s.copy(flow = it) }
+                        Pick("Transfer protocol", s.network, listOf("tcp", "ws", "grpc", "httpupgrade", "xhttp"), mod = Modifier.weight(1f)) { s = s.copy(network = it) }
+                    } else Pick("Transfer protocol", s.network, listOf("tcp", "ws", "grpc", "httpupgrade", "xhttp")) { s = s.copy(network = it) }
+                    val hasHost = s.network in listOf("ws", "httpupgrade", "xhttp")
+                    if (hasHost || s.network != "tcp") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (hasHost) field("Host", s.wsHost, { s = s.copy(wsHost = it) }, Modifier.weight(1f))
+                        field(if (s.network == "grpc") "Service name" else "Path", s.path, { s = s.copy(path = it) }, Modifier.weight(1f))
                     }
-                    if (s.security == "reality") {
-                        field("Public key", s.publicKey, { s = s.copy(publicKey = it) })
-                        field("Short ID", s.shortId, { s = s.copy(shortId = it) })
+                    SectionHeader("SECURITY")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Pick("TLS type", s.security, listOf("none", "tls", "reality"), mod = Modifier.weight(1f)) { s = s.copy(security = it) }
+                        if (s.security != "none") Pick("Fingerprint", s.fingerprint,
+                            listOf("", "go", "chrome", "firefox", "safari", "ios", "android", "edge", "random", "randomized"),
+                            emptyLabel = "default", mod = Modifier.weight(1f)) { s = s.copy(fingerprint = it) }
+                    }
+                    if (s.security != "none") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        field("SNI", s.sni, { s = s.copy(sni = it) }, Modifier.weight(1f))
+                        Pick("Alpn", s.alpn, listOf("", "h2", "http/1.1", "h2,http/1.1"),
+                            emptyLabel = "default", mod = Modifier.weight(1f)) { s = s.copy(alpn = it) }
+                    }
+                    if (s.security == "reality") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        field("Public key", s.publicKey, { s = s.copy(publicKey = it) }, Modifier.weight(1f))
+                        field("Short ID", s.shortId, { s = s.copy(shortId = it) }, Modifier.weight(1f))
                     }
                     Row(Modifier.clickable { s = s.copy(mux = !s.mux) }, verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = s.mux, onCheckedChange = null)

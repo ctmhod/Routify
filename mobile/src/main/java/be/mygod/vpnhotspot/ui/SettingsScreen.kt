@@ -161,6 +161,7 @@ fun SettingsScreen(snackbarHostState: SnackbarHostState) {
     SettingsList {
         item(key = "sec_vpn") {
             PreferenceGroup(title = "VPN") {
+row("routify_vpn_mode") { VpnModeRow() }
 row("routify_vpn_cover") { VpnCoverageRow() }
 row("routify_vpn_fail") { VpnFailRow() }
         row("routify_vpn_health") { VpnHealthRow() }

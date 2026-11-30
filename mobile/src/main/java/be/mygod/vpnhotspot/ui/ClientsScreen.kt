@@ -99,7 +99,7 @@ fun ClientsScreen(model: ClientViewModel, snackbarHostState: SnackbarHostState) 
         }
     }
 
-    SettingsList(modifier = Modifier.semantics { contentDescription = clientsContentDescription }) {
+    SettingsList(modifier = Modifier.semantics { contentDescription = clientsContentDescription }, showScrollbar = false) {
         if (rows.isEmpty()) item {
             Column(
                 modifier = Modifier
@@ -604,7 +604,7 @@ private fun ClientsPreview() {
 private fun ClientsConnectedPreview() {
     VpnHotspotPreviewSurface {
         val clientsContentDescription = stringResource(R.string.title_clients)
-        SettingsList(modifier = Modifier.semantics { contentDescription = clientsContentDescription }) {
+        SettingsList(modifier = Modifier.semantics { contentDescription = clientsContentDescription }, showScrollbar = false) {
             preferenceGroup(key = "clients_preview") {
                 row("pixel") {
                     ClientRowLayout(

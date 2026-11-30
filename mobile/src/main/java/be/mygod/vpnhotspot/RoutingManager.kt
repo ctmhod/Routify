@@ -81,7 +81,7 @@ abstract class RoutingManager(private val caller: Any, val downstream: String, p
          */
         @OptIn(DelicateCoroutinesApi::class)
         fun requestAutoClean() {
-            Timber.d("Auto clean requested")
+            Timber.i("Auto clean requested")
             synchronized(autoCleanLock) {
                 if (autoCleanJob?.isActive == true) return
                 autoCleanJob = GlobalScope.launch {

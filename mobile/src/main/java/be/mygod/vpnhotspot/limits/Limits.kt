@@ -24,6 +24,7 @@ import timber.log.Timber
 import java.util.Calendar
 
 enum class ResetRule(val label: String) {
+    /** No longer offered. Old saves that say MANUAL are read as MONTHLY. */
     MANUAL("Manual only"),
     DAILY("Every day"),
     WEEKLY("Every week"),
@@ -85,7 +86,7 @@ object LimitsStore {
             down = o.longOrNull("down") ?: 0,
             up = o.longOrNull("up") ?: 0,
             quota = o.longOrNull("quota") ?: 0,
-            rule = o.enumOrNull<ResetRule>("rule") ?: ResetRule.MONTHLY,
+            rule = o.enumOrNull<ResetRule>("rule").let { if (it == null || it == ResetRule.MANUAL) ResetRule.MONTHLY else it },
             action = o.enumOrNull<OverAction>("action") ?: OverAction.BLOCK,
         )
     }
@@ -104,7 +105,7 @@ object LimitsStore {
             down = o.longOrNull("down"),
             up = o.longOrNull("up"),
             quota = o.longOrNull("quota"),
-            rule = o.enumOrNull<ResetRule>("rule"),
+            rule = o.enumOrNull<ResetRule>("rule")?.let { if (it == ResetRule.MANUAL) ResetRule.MONTHLY else it },
             action = o.enumOrNull<OverAction>("action"),
             throttle = o.longOrNull("throttle"),
         )

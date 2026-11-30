@@ -89,7 +89,7 @@ private fun <T : Any> SegmentedChoices(
                 // No checkmark: the fill already marks the selection and the icon truncated long labels.
                 icon = {},
             ) {
-                // 4-option rows need a smaller label so "Manual" fits without ellipsis.
+                // Small labels keep every option on one line without ellipsis.
                 Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     fontSize = if (smallLabels) 12.sp else LocalTextStyle.current.fontSize)
             }
@@ -160,7 +160,6 @@ fun ClientLimitsDialog(mac: String, deviceName: String, onDismiss: () -> Unit) {
                 )
                 SegmentedChoices(
                     listOf(
-                        ResetRule.MANUAL to "Manual",
                         ResetRule.DAILY to "Day",
                         ResetRule.WEEKLY to "Week",
                         ResetRule.MONTHLY to "Month",
@@ -285,7 +284,6 @@ fun DefaultLimitsRow() {
                     )
                     SegmentedChoices(
                         listOf(
-                            ResetRule.MANUAL to "Manual",
                             ResetRule.DAILY to "Day",
                             ResetRule.WEEKLY to "Week",
                             ResetRule.MONTHLY to "Month",

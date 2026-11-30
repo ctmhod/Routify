@@ -168,8 +168,8 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
         },
         confirmButton = { TextButton(onClick = { showLog = false }) { Text("Close") } },
     )
-    // Scrolls only as a fallback on tiny screens; on normal screens everything fits without scrolling.
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    // No visible scrollbar; only engages when content genuinely cannot fit (small screens, many servers).
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = CircleShape) {
             Row(
                 Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -185,7 +185,7 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
             }
         }
         Card(Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(if (running) "Connected" else "Disconnected", style = MaterialTheme.typography.titleMedium)
                         Text("TCP, DNS and UDP", style = MaterialTheme.typography.bodySmall)
@@ -217,7 +217,7 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
                 }
         }
         Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Servers", style = MaterialTheme.typography.titleSmall)
                 if (links.isEmpty()) Text("No servers yet. Paste a link below.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -291,7 +291,7 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
         }
         if (proxyMode) {
             Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Proxy address for other devices", style = MaterialTheme.typography.titleSmall)
                     if (addresses.isEmpty()) Text("No hotspot address found. Turn on the hotspot in Android settings, then tap Refresh.",
                         style = MaterialTheme.typography.bodySmall)
@@ -299,45 +299,39 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
                         listOf("HTTP (Wi-Fi proxy)" to XrayController.HTTP_PORT, "SOCKS5" to XrayController.SOCKS_PORT).forEach { (name, port) ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("$name  $ip:$port", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                                TextButton(
-                                    onClick = {
-                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                        cm.setPrimaryClip(android.content.ClipData.newPlainText("Routify proxy", "$ip:$port"))
-                                    },
-                                    modifier = Modifier.defaultMinSize(minWidth = 1.dp, minHeight = 1.dp).height(32.dp),
-                                    contentPadding = PaddingValues(horizontal = 8.dp),
-                                ) { Text("Copy") }
+                                TextButton(onClick = {
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    cm.setPrimaryClip(android.content.ClipData.newPlainText("Routify proxy", "$ip:$port"))
+                                }) { Text("Copy") }
                             }
                         }
                     }
                     Text("On the other device: Wi-Fi > this hotspot > Proxy > Manual > enter the HTTP address and port.",
                         style = MaterialTheme.typography.bodySmall)
-                    TextButton(
-                        onClick = { addresses = XrayController.hotspotAddresses() },
-                        modifier = Modifier.defaultMinSize(minWidth = 1.dp, minHeight = 1.dp).height(32.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp),
-                    ) { Text("Refresh") }
+                    TextButton(onClick = { addresses = XrayController.hotspotAddresses() }) { Text("Refresh") }
                 }
             }
         }
         val logLines = logText.lines().filter { it.isNotBlank() }
         Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Error log", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                     if (logLines.isNotEmpty()) TextButton(onClick = { showLog = true }) {
                         Text("Show all ${logLines.size}")
                     }
-                    TextButton(onClick = {
-                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        cm.setPrimaryClip(android.content.ClipData.newPlainText("Routify log", logText))
-                    }) { Text("Copy") }
-                    TextButton(onClick = { XrayController.clearLog(); logText = "" }) { Text("Clear") }
                 }
                 if (logLines.isEmpty()) Text("No errors", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else logLines.takeLast(7).forEach {
                     Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("Routify log", logText))
+                    }) { Text("Copy") }
+                    TextButton(onClick = { XrayController.clearLog(); logText = "" }) { Text("Clear") }
                 }
             }
         }

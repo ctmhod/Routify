@@ -27,6 +27,15 @@ object ClientCardsQa {
 
     fun enable() {
         enabled = true
+        // Seed the fake clients' records, so Block/nickname writes have real rows to hit.
+        kotlinx.coroutines.GlobalScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val dao = be.mygod.vpnhotspot.room.AppDatabase.instance.clientRecordDao
+            for (mac in listOf("5a:f8:63:3f:8f:d7", "c2:80:d2:bc:55:bd", "e6:60:0c:a7:6e:ee")) {
+                try { dao.upsert(MacAddress.fromString(mac)) { } } catch (t: Throwable) {
+                    timber.log.Timber.w(t, "QA fake client seed failed")
+                }
+            }
+        }
         // Fake Status-sheet counters that grow with every query, so the emulator can verify the
         // sheet refreshes while it is open.
         statsProvider = {

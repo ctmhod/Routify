@@ -266,6 +266,7 @@ jobs:
           shot('settings-after')
           fatal=sh("adb logcat -d | grep -E 'FATAL EXCEPTION' | head -3").strip()
           log('CRASH: '+(fatal or 'none'))
+          open(f'{OUT}/logcat.txt','w').write(adb('logcat -d'))
           open(f'report-{PFX}.txt','w').write('\n'.join(R))
           if fatal: raise SystemExit('app crashed - see report')
           PY_EOF

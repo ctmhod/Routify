@@ -64,6 +64,33 @@ fun VpnDnsRow() {
 }
 
 @Composable
+fun VpnModeRow() {
+    var mode by remember { mutableStateOf(XrayController.mode) }
+    var sel by remember { mutableStateOf(false) }
+    val keys = listOf("auto", "transparent", "proxy")
+    val names = listOf("Auto", "Root (transparent)", "Proxy")
+    PreferenceRow(
+        icon = R.drawable.ic_route,
+        title = "Mode",
+        summary = names[keys.indexOf(mode)] + ". Applies next time you connect.",
+        onClick = { sel = true },
+    )
+    if (sel) PreferenceSelectionSheet(
+        title = "Mode",
+        entryCount = 3,
+        selectedIndex = keys.indexOf(mode),
+        entryLabel = names::get,
+        entrySummary = { when (it) {
+            0 -> AnnotatedString("Uses the best way this phone allows: root when the phone is rooted, proxy otherwise.")
+            1 -> AnnotatedString("Hotspot TCP, DNS and UDP go through the server with no settings on the other device. Needs root.")
+            else -> AnnotatedString("Devices on your hotspot set the proxy in their Wi-Fi settings. Only apps that follow the Wi-Fi proxy are covered.")
+        } },
+        onDismissRequest = { sel = false },
+        onSelect = { XrayController.mode = keys[it]; mode = keys[it] },
+    )
+}
+
+@Composable
 fun VpnCoverageRow() {
     var phone by remember { mutableStateOf(XrayController.phoneVpn) }
     var sel by remember { mutableStateOf(false) }

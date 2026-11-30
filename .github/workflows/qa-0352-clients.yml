@@ -168,7 +168,7 @@ jobs:
           log('LIMIT CHIP TAPPED = '+str(tap_text('Limit')))
           time.sleep(2); shot('limits-dialog')
           lt=texts(); log('LIMITS TEXTS: '+', '.join(lt[:32]))
-          lwant=['Limits','Reset','When used up','Manual','Day','Week','Month','Block','Slow to','Down kB/s','Up kB/s','Quota MB','Cancel','OK']
+          lwant=['Limits','Reset','When used up','Manual','Day','Week','Month','Block','Slow to','Down kB/s','Up kB/s','Quota MB','Reset usage','Cancel','OK']
           lmissing=[w for w in lwant if w not in lt]
           log('LIMITS MISSING: '+str(lmissing))
           log('LIMITS NO DEFAULT SEGMENT = '+str('Default' not in lt and 'Default (Block)' not in lt))
@@ -181,6 +181,7 @@ jobs:
           st=texts(); log('SLOWTO TEXTS: '+', '.join(st[:32]))
           log('SLOW TO FIELD OK = '+str('Slow down to (kB/s)' in st))
           log('SLOW FIELD VALUE 32 = '+str(any(t=='32' for t in st)))
+          log('RESET USAGE BELOW FIELD = '+str('Reset usage' in st and 'Slow down to (kB/s)' in st))
           adb('shell input keyevent KEYCODE_BACK'); time.sleep(1)
           adb('shell input keyevent KEYCODE_BACK'); time.sleep(2)
           fatal=sh("adb logcat -d | grep -E 'FATAL EXCEPTION' | head -3").strip()

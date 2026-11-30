@@ -168,7 +168,8 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
         },
         confirmButton = { TextButton(onClick = { showLog = false }) { Text("Close") } },
     )
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    // No visible scrollbar; only engages when content genuinely cannot fit (small screens, many servers).
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = CircleShape) {
             Row(
                 Modifier.padding(horizontal = 12.dp, vertical = 6.dp),

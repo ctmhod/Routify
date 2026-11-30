@@ -45,7 +45,7 @@ private fun SectionHeader(text: String) {
     )
 }
 
-/** Edit screen for one saved server. Changes apply the next time you connect. */
+/** Edit screen for one saved server. Saving the server in use reconnects the VPN with the new settings. */
 @Composable
 fun ServerEditor(start: XrayServer, inUse: Boolean, onClose: () -> Unit, onSave: (XrayServer) -> Unit, isNew: Boolean = false) {
     var s by remember { mutableStateOf(start) }
@@ -78,7 +78,7 @@ fun ServerEditor(start: XrayServer, inUse: Boolean, onClose: () -> Unit, onSave:
                     }) { Text("Save") }
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (inUse) Text("This server is connected. Changes apply the next time you connect.", style = MaterialTheme.typography.bodySmall)
+                    if (inUse) Text("This server is connected. Saving applies the changes and reconnects the VPN.", style = MaterialTheme.typography.bodySmall)
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     if (isNew) Pick("Protocol", s.protocol, listOf("vless", "vmess")) { s = s.copy(protocol = it) }
                     SectionHeader("SERVER")

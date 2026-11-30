@@ -11,9 +11,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -26,12 +30,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import be.mygod.vpnhotspot.R
 import be.mygod.vpnhotspot.limits.Defaults
 import be.mygod.vpnhotspot.limits.LimitsEnforcer
 import be.mygod.vpnhotspot.limits.LimitsStore
+import be.mygod.vpnhotspot.limits.DEFAULT_THROTTLE_KB
 import be.mygod.vpnhotspot.limits.OverAction
 import be.mygod.vpnhotspot.limits.LimitOverride
 import be.mygod.vpnhotspot.limits.ResetRule
@@ -60,16 +68,45 @@ private fun <T : Any> ChoiceRow(
 }
 
 @Composable
-private fun NumberField(label: String, value: String, onChange: (String) -> Unit, hint: String) {
+private fun NumberField(label: String, value: String, onChange: (String) -> Unit, hint: String,
+                        modifier: Modifier = Modifier, centered: Boolean = false) {
     OutlinedTextField(
         value = value,
         onValueChange = { text -> onChange(text.filter { it.isDigit() }.take(9)) },
-        modifier = Modifier.fillMaxWidth(),
-        label = { Text(label) },
-        placeholder = { Text(hint) },
+        modifier = modifier,
+        label = { Text(label, maxLines = 1) },
+        placeholder = {
+            Text(
+                hint,
+                modifier = if (centered) Modifier.fillMaxWidth() else Modifier,
+                textAlign = if (centered) TextAlign.Center else TextAlign.Unspecified,
+                maxLines = 1,
+            )
+        },
+        textStyle = if (centered) {
+            androidx.compose.material3.LocalTextStyle.current.copy(textAlign = TextAlign.Center)
+        } else androidx.compose.material3.LocalTextStyle.current,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         singleLine = true,
     )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun <T : Any> SegmentedChoices(
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+) {
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        options.forEachIndexed { index, (value, label) ->
+            SegmentedButton(
+                selected = selected == value,
+                onClick = { onSelect(value) },
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+            ) { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
+    }
 }
 
 /** Speed and data limits for one device, opened from the Clients page. */
@@ -82,8 +119,9 @@ fun ClientLimitsDialog(mac: String, deviceName: String, onDismiss: () -> Unit) {
     var down by remember { mutableStateOf(current.down?.toString() ?: "") }
     var up by remember { mutableStateOf(current.up?.toString() ?: "") }
     var quota by remember { mutableStateOf(current.quota?.toString() ?: "") }
-    var rule by remember { mutableStateOf(current.rule) }
-    var action by remember { mutableStateOf(current.action) }
+    var rule by remember { mutableStateOf(current.rule ?: defaults.rule) }
+    var action by remember { mutableStateOf(current.action ?: defaults.action) }
+    var throttle by remember { mutableStateOf((current.throttle ?: DEFAULT_THROTTLE_KB).toString()) }
     var useVpn by remember { mutableStateOf(mac.lowercase() !in be.mygod.vpnhotspot.xray.XrayController.directMacs()) }
     var used by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(mac) {
@@ -93,48 +131,79 @@ fun ClientLimitsDialog(mac: String, deviceName: String, onDismiss: () -> Unit) {
             null
         }
     }
-    fun defaultText(value: Long) = if (value > 0) "default: $value" else "default: no limit"
+    fun shortAction(a: OverAction) = when (a) {
+        OverAction.BLOCK -> "Block"
+        OverAction.THROTTLE -> "Slow to"
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Limits for $deviceName") },
+        title = {
+            Text("Limits", modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+        },
         text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text("Leave a field empty to use the default from Settings. 0 means no limit.")
-                NumberField("Download speed (kB/s)", down, { down = it }, defaultText(defaults.down))
-                NumberField("Upload speed (kB/s)", up, { up = it }, defaultText(defaults.up))
-                NumberField("Data quota (MB)", quota, { quota = it }, defaultText(defaults.quota))
-                ChoiceRow(
-                    "Reset the quota",
-                    listOf<Pair<ResetRule?, String>>(null to "Default (${defaults.rule.label})") +
-                        ResetRule.entries.map { it to it.label },
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    "Leave a field empty to use the default from Settings. 0 means no limit.",
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = TextAlign.Center,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NumberField("Down kB/s", down, { down = it }, "default", Modifier.weight(1f), centered = true)
+                    NumberField("Up kB/s", up, { up = it }, "default", Modifier.weight(1f), centered = true)
+                    NumberField("Quota MB", quota, { quota = it }, "default", Modifier.weight(1f), centered = true)
+                }
+                Text(
+                    "Reset",
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = TextAlign.Center,
+                    fontWeight = FontWeight.Bold,
+                )
+                SegmentedChoices(
+                    listOf(
+                        ResetRule.MANUAL to "Manual",
+                        ResetRule.DAILY to "Day",
+                        ResetRule.WEEKLY to "Week",
+                        ResetRule.MONTHLY to "Month",
+                    ),
                     rule,
                 ) { rule = it }
-                ChoiceRow(
-                    "When the quota is used up",
-                    listOf<Pair<OverAction?, String>>(null to "Default (${defaults.action.label})") +
-                        OverAction.entries.map { it to it.label },
+                Text(
+                    "When used up",
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = TextAlign.Center,
+                    fontWeight = FontWeight.Bold,
+                )
+                SegmentedChoices(
+                    OverAction.entries.map { it to shortAction(it) },
                     action,
                 ) { action = it }
-                androidx.compose.foundation.layout.Row(
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                if (action == OverAction.THROTTLE) {
+                    NumberField("Slow down to (kB/s)", throttle, { throttle = it }, "32", Modifier.fillMaxWidth(),
+                        centered = true)
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text("Send this device through the VPN (applies next time you connect)", modifier = Modifier.weight(1f))
                     androidx.compose.material3.Switch(checked = useVpn, onCheckedChange = { useVpn = it })
                 }
-                Text(
-                    used?.let { "Used in this period: ${Formatter.formatFileSize(context, it)}" }
-                        ?: "Usage counting starts once a quota is set.",
-                )
-                TextButton(onClick = {
-                    scope.launch {
-                        LimitsEnforcer.resetUsage(mac)
-                        used = 0
-                    }
-                }) { Text("Reset usage now") }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        used?.let { "Used in this period: ${Formatter.formatFileSize(context, it)}" }
+                            ?: "Usage counting starts once a quota is set.",
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = {
+                        scope.launch {
+                            LimitsEnforcer.resetUsage(mac)
+                            used = 0
+                        }
+                    }) { Text("Reset usage now") }
+                }
             }
         },
         confirmButton = {
@@ -143,8 +212,11 @@ fun ClientLimitsDialog(mac: String, deviceName: String, onDismiss: () -> Unit) {
                     down = down.toLongOrNull(),
                     up = up.toLongOrNull(),
                     quota = quota.toLongOrNull(),
-                    rule = rule,
-                    action = action,
+                    rule = if (rule == defaults.rule) null else rule,
+                    action = if (action == defaults.action) null else action,
+                    throttle = if (action == OverAction.THROTTLE) {
+                        throttle.toLongOrNull()?.takeIf { it > 0 } ?: DEFAULT_THROTTLE_KB
+                    } else null,
                 ))
                 be.mygod.vpnhotspot.xray.XrayController.setDirect(mac, !useVpn)
                 LimitsEnforcer.ensureRunning()

@@ -34,6 +34,9 @@ enum class OverAction(val label: String) {
     THROTTLE("Slow to 32 kB/s"),
 }
 
+/** Default slow-down speed (kB/s) used when a device override picks "Slow to" without its own value. */
+const val DEFAULT_THROTTLE_KB = 32L
+
 /** Values of 0 mean "no limit". Speeds are in kilobytes per second, quota in megabytes. */
 data class Defaults(
     val down: Long = 0,
@@ -43,15 +46,17 @@ data class Defaults(
     val action: OverAction = OverAction.BLOCK,
 )
 
-/** Null fields mean "use the default from Settings". */
+/** Null fields mean "use the default from Settings"; null throttle means the built-in 32 kB/s. */
 data class LimitOverride(
     val down: Long? = null,
     val up: Long? = null,
     val quota: Long? = null,
     val rule: ResetRule? = null,
     val action: OverAction? = null,
+    val throttle: Long? = null,
 ) {
-    val isEmpty get() = down == null && up == null && quota == null && rule == null && action == null
+    val isEmpty get() = down == null && up == null && quota == null && rule == null && action == null &&
+            throttle == null
 }
 
 data class Usage(val base: Long, val start: Long)
@@ -100,6 +105,7 @@ object LimitsStore {
             quota = o.longOrNull("quota"),
             rule = o.enumOrNull<ResetRule>("rule"),
             action = o.enumOrNull<OverAction>("action"),
+            throttle = o.longOrNull("throttle"),
         )
     }
 
@@ -113,6 +119,7 @@ object LimitsStore {
             v.quota?.let { o.put("quota", it) }
             v.rule?.let { o.put("rule", it.name) }
             v.action?.let { o.put("action", it.name) }
+            v.throttle?.let { o.put("throttle", it) }
             all.put(mac, o)
         }
         app.pref.edit().putString(KEY_CLIENTS, all.toString()).apply()
@@ -140,12 +147,14 @@ object LimitsStore {
         app.pref.edit().putString(KEY_USAGE, all.toString()).apply()
     }
 
-    class Effective(val down: Long, val up: Long, val quota: Long, val rule: ResetRule, val action: OverAction)
+    class Effective(val down: Long, val up: Long, val quota: Long, val rule: ResetRule, val action: OverAction,
+                    val throttle: Long)
 
     fun effective(mac: String): Effective {
         val d = defaults()
         val o = clientOverride(mac)
-        return Effective(o.down ?: d.down, o.up ?: d.up, o.quota ?: d.quota, o.rule ?: d.rule, o.action ?: d.action)
+        return Effective(o.down ?: d.down, o.up ?: d.up, o.quota ?: d.quota, o.rule ?: d.rule, o.action ?: d.action,
+            o.throttle ?: DEFAULT_THROTTLE_KB)
     }
 }
 
@@ -186,7 +195,6 @@ object LimitsEnforcer {
 
     private const val TICK_MS = 20_000L
     private const val FAST_TICK_MS = 2_000L
-    private const val THROTTLE_KB = 32L
     private const val MB = 1024L * 1024L
     private const val KEY_TOTALS = "routify.acct.totals"
 
@@ -430,8 +438,8 @@ object LimitsEnforcer {
                 if (total - usage.base >= eff.quota * MB) when (eff.action) {
                     OverAction.BLOCK -> drop = true
                     OverAction.THROTTLE -> {
-                        down = THROTTLE_KB
-                        up = THROTTLE_KB
+                        down = eff.throttle
+                        up = eff.throttle
                     }
                 }
             }

@@ -172,7 +172,7 @@ jobs:
           # VPN page redesign checks (both emulators)
           nav(2); time.sleep(2); shot('vpn-page')
           vp=texts(); log('VPN PAGE TEXTS: '+', '.join(vp[:28]))
-          log('VPN PAGE OK = '+str(all(w in vp for w in ['Servers','Add server','Error log','No errors','Not connected','VPN is off'])))
+          log('VPN PAGE OK = '+str(all(w in vp for w in ['Servers','Add server','Error log','No errors','Disconnected','VPN is off'])))
           log('VPN PAGE NO MODE CARD = '+str('Mode' not in vp and 'Enter by hand' not in vp))
           log('VPN PAGE COVERAGE = '+str('Other devices only' in vp))
           adb(f'shell input swipe {W//2} {int(H*0.72)} {W//2} {int(H*0.30)} 500'); time.sleep(2)

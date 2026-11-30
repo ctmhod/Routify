@@ -5,7 +5,12 @@ import androidx.compose.ui.text.AnnotatedString
 import be.mygod.vpnhotspot.client.Client
 import be.mygod.vpnhotspot.client.ClientAddressInfo
 import be.mygod.vpnhotspot.client.ClientViewModel
+import be.mygod.vpnhotspot.limits.OverAction
+import be.mygod.vpnhotspot.limits.ResetRule
 import be.mygod.vpnhotspot.room.ClientRecord
+import be.mygod.vpnhotspot.room.ClientStats
+import be.mygod.vpnhotspot.room.ClientStatsEntry
+import be.mygod.vpnhotspot.room.TrafficStatsSource
 import be.mygod.vpnhotspot.root.daemon.NeighbourState
 import java.net.InetAddress
 
@@ -17,6 +22,36 @@ import java.net.InetAddress
 object ClientCardsQa {
     @Volatile
     var enabled: Boolean = false
+        set(v) {
+            field = v
+            if (v) installStatsFakes()
+        }
+
+    private const val MAC_NO_QUOTA = "5a:f8:63:3f:8f:d7"
+    private const val MAC_40 = "c2:80:d2:bc:55:bd"
+    private const val MAC_94 = "e6:60:0c:a7:6e:ee"
+
+    /** Fake traffic stats and quota states so the Stats sheet screenshots cover no quota, 40% and 94%. */
+    private fun installStatsFakes() {
+        val since = System.currentTimeMillis() - 34L * 3600 * 1000
+        statsProvider = {
+            ClientStats(listOf(
+                ClientStatsEntry(TrafficStatsSource.IPV4, since,
+                    sentPackets = 43_000, sentBytes = 25_299_000, receivedPackets = 43_800,
+                    receivedBytes = 112_197_632),
+                ClientStatsEntry(TrafficStatsSource.NAT66_TCP, since,
+                    sentPackets = 520, sentBytes = 317_440, receivedPackets = 594, receivedBytes = 1_258_291),
+            ))
+        }
+        statsQuotaProvider = { mac ->
+            when (mac.lowercase()) {
+                MAC_40 -> StatsQuota(5120L * 1024 * 1024, 2_147_483_648L, ResetRule.MONTHLY, OverAction.BLOCK, 32)
+                MAC_94 -> StatsQuota(5120L * 1024 * 1024, 5_046_586_573L, ResetRule.MONTHLY,
+                    OverAction.THROTTLE, 32)
+                else -> null
+            }
+        }
+    }
 
     private fun fakeClient(mac: String, iface: String, vararg ips: String): Client {
         val client = Client(MacAddress.fromString(mac), iface)

@@ -186,6 +186,7 @@ class RepeaterService : Service(), CoroutineScope {
         private var service: RepeaterService? = owner
         val active = owner.active.asStateFlow()
         val group = owner.group.asStateFlow()
+        val retry = owner.retry.asStateFlow()
 
         fun detach() {
             service = null
@@ -281,6 +282,12 @@ class RepeaterService : Service(), CoroutineScope {
             throw GroupNotReady()
         }
 
+    private fun interfaceIsUp(name: String) = try {
+        java.net.NetworkInterface.getByName(name)?.isUp == true
+    } catch (_: Exception) {
+        false
+    }
+
     /** Carries a user-facing start failure out of [runLifespan]. */
     private class StartFailure(
         message: String,
@@ -292,6 +299,8 @@ class RepeaterService : Service(), CoroutineScope {
     private var channel: WifiP2pManager.Channel? = null
     private val active = MutableStateFlow(false)
     private val group = MutableStateFlow<WifiP2pGroup?>(null)
+    /** How many times the group is being created again (0 = first try). Shown on the Repeater row. */
+    private val retry = MutableStateFlow(0)
     private val binder = Binder(this)
     private var timeoutMonitor: TetherTimeoutMonitor? = null
     override val coroutineContext = Dispatchers.Main.immediate + Job()
@@ -327,6 +336,7 @@ class RepeaterService : Service(), CoroutineScope {
             }
             if (android.os.SystemClock.elapsedRealtime() - began > 60_000) restarts = 0
             restarts++
+            retry.value = restarts
             if (restarts > 8) throw StartFailure("The Wi-Fi Direct group kept dropping. Turn the Repeater off and on again.")
             var pausedLogged = false
             while (app.getSystemService(android.net.wifi.WifiManager::class.java)?.isWifiEnabled == false) {
@@ -341,7 +351,7 @@ class RepeaterService : Service(), CoroutineScope {
     }
 
     private fun updateGroup(value: WifiP2pGroup?) {
-        if (value != null) upOnce = true
+        if (value != null) { upOnce = true; retry.value = 0 }
         if ((group.value == null) != (value == null)) be.mygod.vpnhotspot.util.AppLog.add("repeater",
             if (value != null) "Group is up on ${value.`interface`}" else "Group is down")
         group.value = value
@@ -426,6 +436,7 @@ class RepeaterService : Service(), CoroutineScope {
                 updateGroup(null)
                 ServiceNotification.stopForeground(this@RepeaterService)
                 active.value = false
+                retry.value = 0
                 if (destroyed) try {
                     channel?.close()
                 } finally {
@@ -553,14 +564,19 @@ class RepeaterService : Service(), CoroutineScope {
             be.mygod.vpnhotspot.util.AppLog.add("repeater", "The repeater had no password. Made a new one and kept the saved network name.")
         }
         val ready = async(start = CoroutineStart.UNDISPATCHED) {
-            TetherStates.flow.mapNotNull { states ->
-                val info = p2pManager.requestConnectionInfo(channel)
-                val group = p2pManager.requestGroupInfo(channel)
-                group?.takeIf {
-                    info?.groupFormed == true && info.isGroupOwner && it.isGroupOwner &&
-                            states.localOnly.contains(it.`interface`)
-                }
-            }.first()
+            // Re-check every second as well as on every tether-state change. On some phones (seen on Android 10) the
+            // tether-state broadcast arrives before Wi-Fi Direct says the group is formed, or never lists the Wi-Fi
+            // Direct interface as local-only, so waiting for that broadcast alone left the Repeater on "Starting the group...".
+            kotlinx.coroutines.flow.combine(TetherStates.flow, flow { while (true) { emit(Unit); delay(1.seconds) } }) { states, _ -> states }
+                .mapNotNull { states ->
+                    val info = p2pManager.requestConnectionInfo(channel)
+                    val group = p2pManager.requestGroupInfo(channel)
+                    group?.takeIf {
+                        val iface = it.`interface`
+                        info?.groupFormed == true && info.isGroupOwner && it.isGroupOwner && iface != null &&
+                                (states.localOnly.contains(iface) || interfaceIsUp(iface))
+                    }
+                }.first()
         }
         try {
             when {

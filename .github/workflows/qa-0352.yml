@@ -177,6 +177,49 @@ jobs:
           log('MANAGE TAPPED = '+str(tapped))
           shot('manage-opened')
           log('MANAGE screen texts: '+', '.join(texts()[:8]))
+          if PFX=='pixel5':
+              log('--- VPN TILE QA ---')
+              qs="custom(app.routify/.manage.VpnTileService),custom(app.routify/.manage.RepeaterTileService),custom(app.routify/.manage.LocalOnlyHotspotTileService)"
+              adb('shell settings put secure sysui_qs_tiles "' + "'" + 'wifi,bt,' + qs + "'" + '"')
+              def qs_open(): adb('shell cmd statusbar expand-settings'); time.sleep(4)
+              def qs_close(): adb('shell input keyevent KEYCODE_BACK'); time.sleep(1.5)
+              qs_open(); shot('qs-tiles'); log('QS TEXTS: '+', '.join(texts()))
+              def tap_text(s):
+                  for tt,d,b in nodes():
+                      if tt==s:
+                          adb(f'shell input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(3); return True
+                  return False
+              # 1. tap VPN tile with no server configured -> app should open
+              log('TAP VPN TILE (no server): '+str(tap_text('VPN')))
+              time.sleep(3); shot('vpn-tile-no-server')
+              focus=adb('shell dumpsys window | grep -E "mCurrentFocus"').strip()
+              log('FOCUS AFTER TILE TAP: '+focus)
+              log('TILE OPENS APP = '+str('app.routify' in focus))
+              # 2. add a server through the app UI
+              adb('shell am force-stop app.routify')
+              adb('shell monkey -p app.routify -c android.intent.category.LAUNCHER 1'); time.sleep(9)
+              nav(2); time.sleep(2)
+              if not tap_text('Paste vless:// or vmess:// link'):
+                  adb(f'shell input tap {W//2} {int(H*0.22)}'); time.sleep(2)
+              LINK='vless://00000000-0000-0000-0000-000000000000@example.com:443?security=tls&type=ws#QA-tile'
+              adb('shell input text "' + "'" + LINK + "'" + '"'); time.sleep(1)
+              log('ADD SERVER TAPPED: '+str(tap_text('Add')))
+              shot('vpn-server-added'); log('VPN TAB TEXTS: '+', '.join(texts()[:20]))
+              log('SERVER ADDED = '+str('QA-tile' in texts() or 'example.com' in texts()))
+              # 3. tap VPN tile -> connect
+              adb('shell input keyevent KEYCODE_HOME'); time.sleep(2)
+              qs_open(); log('TAP VPN TILE (connect): '+str(tap_text('VPN'))); qs_close(); time.sleep(12)
+              adb('shell monkey -p app.routify -c android.intent.category.LAUNCHER 1'); time.sleep(6)
+              nav(2); time.sleep(2); shot('vpn-tile-on')
+              vt=texts(); log('VPN TAB AFTER TILE CONNECT: '+', '.join(vt[:20]))
+              log('TILE CONNECTED = '+str('VPN is on' in vt))
+              # 4. tap VPN tile again -> disconnect
+              adb('shell input keyevent KEYCODE_HOME'); time.sleep(2)
+              qs_open(); tap_text('VPN'); qs_close(); time.sleep(8)
+              adb('shell monkey -p app.routify -c android.intent.category.LAUNCHER 1'); time.sleep(6)
+              nav(2); time.sleep(2); shot('vpn-tile-off')
+              vt=texts(); log('VPN TAB AFTER TILE DISCONNECT: '+', '.join(vt[:20]))
+              log('TILE DISCONNECTED = '+str('VPN is off' in vt))
           fatal=sh("adb logcat -d | grep -E 'FATAL EXCEPTION' | head -3").strip()
           log('CRASH: '+(fatal or 'none'))
           open(f'report-{PFX}.txt','w').write('\n'.join(R))

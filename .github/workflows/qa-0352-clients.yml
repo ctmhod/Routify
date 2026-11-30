@@ -147,11 +147,23 @@ jobs:
           ns=nodes()
           tx=[t for t,d,b in ns if t]
           log('CLIENTS TEXTS: '+', '.join(tx))
-          want=['IPv4','IPv6','Interface','Status','Online','192.168.49.24','192.168.49.21','192.168.49.212','5a:f8:63:3f:8f:d7','c2:80:d2:bc:55:bd','e6:60:0c:a7:6e:ee','Living room TV','p2p-p2p0-6','fe80::58f8:63ff:fe3f:8fd7']
+          want=['IPv4','IPv6','Name','Block','Limit','Status','192.168.49.24 \u00b7 p2p-p2p0-6','192.168.49.21 \u00b7 p2p-p2p0-6','192.168.49.212 \u00b7 p2p-p2p0-6','5a:f8:63:3f:8f:d7','c2:80:d2:bc:55:bd','e6:60:0c:a7:6e:ee','Living room TV','fe80::58f8:63ff:fe3f:8fd7']
           missing=[w for w in want if w not in tx]
           log('CLIENTS MISSING: '+str(missing))
           log('RATE VISIBLE = '+str(any('42 B/s' in t for t in tx)))
           log('CLIENTS CARDS OK = '+str(not missing and any('42 B/s' in t for t in tx)))
+          # Name chip opens the nickname dialog
+          def tap_text(s):
+              for tt,d,b in nodes():
+                  if tt==s:
+                      adb(f'shell input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(3); return True
+              return False
+          log('NAME CHIP TAPPED = '+str(tap_text('Name')))
+          shot('clients-name-dialog')
+          nt=texts(); log('DIALOG TEXTS: '+', '.join(nt[:12]))
+          log('NAME DIALOG OK = '+str(any(t.startswith('Nickname for') for t in nt) and 'Nickname' in nt))
+          adb('shell input keyevent KEYCODE_BACK'); time.sleep(1)
+          adb('shell input keyevent KEYCODE_BACK'); time.sleep(2)
           fatal=sh("adb logcat -d | grep -E 'FATAL EXCEPTION' | head -3").strip()
           log('CRASH: '+(fatal or 'none'))
           open(f'report-{PFX}.txt','w').write('\n'.join(R))

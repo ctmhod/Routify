@@ -57,9 +57,14 @@ object ClientCardsQa {
     fun fakeRepeaterGroup(): WifiP2pGroup {
         val group = WifiP2pGroup()
         fun setField(name: String, value: Any?) {
-            val field = WifiP2pGroup::class.java.getDeclaredField(name)
-            field.isAccessible = true
-            field.set(group, value)
+            // hidden-API reflection can be blocked on emulators - never let a QA fake crash the app
+            try {
+                val field = WifiP2pGroup::class.java.getDeclaredField(name)
+                field.isAccessible = true
+                field.set(group, value)
+            } catch (t: Throwable) {
+                timber.log.Timber.w(t, "QA fake group: field %s not settable", name)
+            }
         }
         setField("mNetworkName", "DIRECT-qa-LivingRoom")
         setField("mIsGroupOwner", true)

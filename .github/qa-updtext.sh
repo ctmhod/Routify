@@ -4,7 +4,7 @@ log(){ echo "$*" | tee -a $R; }
 PK=app.routify
 OLD=$(ls apks/old1/*x86_64*.apk | head -1); NEW=$(ls apks/new/*x86_64.apk | head -1)
 SZ=$(adb shell wm size | grep -o "[0-9]*x[0-9]*" | tail -1); W=${SZ%x*}; H=${SZ#*x}; log "screen $SZ"
-grant(){ for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION POST_NOTIFICATIONS; do adb shell pm grant $PK android.permission.$p >/dev/null 2>&1; done; }
+grant(){ for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION POST_NOTIFICATIONS NEARBY_WIFI_DEVICES; do adb shell pm grant $PK android.permission.$p >/dev/null 2>&1; done; }
 shot(){ adb exec-out screencap -p > ut-out/$1.png; }
 dump(){ for i in 1 2 3 4 5; do adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1 && adb pull /sdcard/u.xml /tmp/u.xml >/dev/null 2>&1 && [ -s /tmp/u.xml ] && return 0; sleep 3; done; return 1; }
 has(){ dump; grep -qi "$1" /tmp/u.xml; }

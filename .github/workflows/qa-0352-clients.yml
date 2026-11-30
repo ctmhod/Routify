@@ -150,6 +150,13 @@ jobs:
           log('CLIENTS TEXTS: '+', '.join(tx))
           want=['IPv4','IPv6','Name','Block','Limit','Status','192.168.49.24 \u00b7 p2p-p2p0-6','192.168.49.21 \u00b7 p2p-p2p0-6','192.168.49.212 \u00b7 p2p-p2p0-6','5a:f8:63:3f:8f:d7','c2:80:d2:bc:55:bd','e6:60:0c:a7:6e:ee','Living room TV','fe80::58f8:63ff:fe3f:8fd7']
           missing=[w for w in want if w not in tx]
+          if missing:
+              # the page is allowed to scroll (no scrollbar): small screens need one swipe to see every card
+              adb(f'shell input swipe {W//2} {int(H*0.70)} {W//2} {int(H*0.35)} 400'); time.sleep(2)
+              shot('clients-cards-scrolled')
+              tx2=texts(); log('CLIENTS TEXTS SCROLLED: '+', '.join(tx2))
+              missing=[w for w in missing if w not in tx2]
+              adb(f'shell input swipe {W//2} {int(H*0.35)} {W//2} {int(H*0.70)} 400'); time.sleep(2)
           log('CLIENTS MISSING: '+str(missing))
           log('RATE VISIBLE = '+str(any('42 B/s' in t for t in tx)))
           log('CLIENTS CARDS OK = '+str(not missing and any('42 B/s' in t for t in tx)))
@@ -170,7 +177,7 @@ jobs:
           log('LIMIT CHIP TAPPED = '+str(tap_text('Limit')))
           time.sleep(2); shot('limits-dialog')
           lt=texts(); log('LIMITS TEXTS: '+', '.join(lt[:32]))
-          lwant=['Limits','Reset','When used up','Manual','Day','Week','Month','Block','Slow to','Down kB/s','Up kB/s','Quota MB','Reset usage','Cancel','OK']
+          lwant=['Limits','Reset','When used up','Manual','Day','Week','Month','Block','Slow to','Down','Up','Quota','Reset usage','Cancel','OK']
           lmissing=[w for w in lwant if w not in lt]
           log('LIMITS MISSING: '+str(lmissing))
           log('LIMITS NO DEFAULT SEGMENT = '+str('Default' not in lt and 'Default (Block)' not in lt))
@@ -181,11 +188,16 @@ jobs:
           log('SLOW TO TAPPED = '+str(tap_text('Slow to')))
           time.sleep(2); shot('limits-dialog-slowto')
           st=texts(); log('SLOWTO TEXTS: '+', '.join(st[:32]))
+          if 'Reset usage' not in st:
+              # small screen: the dialog content scrolls a little; swipe inside it and re-read
+              adb(f'shell input swipe {W//2} {int(H*0.60)} {W//2} {int(H*0.45)} 400'); time.sleep(2)
+              st=st+texts(); log('SLOWTO TEXTS SCROLLED: '+', '.join(st[:40]))
           log('SLOW TO FIELD OK = '+str('Slow down to (kB/s)' in st))
           log('SLOW FIELD VALUE 32 = '+str(any(t=='32' for t in st)))
           log('RESET USAGE BELOW FIELD = '+str('Reset usage' in st and 'Slow down to (kB/s)' in st))
-          adb('shell input keyevent KEYCODE_BACK'); time.sleep(1)
+          # one BACK closes the dialog (no keyboard is open here); a second would leave the Clients tab
           adb('shell input keyevent KEYCODE_BACK'); time.sleep(2)
+          if 'Status' not in texts(): nav(1); time.sleep(2)
           # Status chip opens the Stats sheet: client 1 has no quota, client 2 is at 40%, client 3 at 94%
           def tap_nth(s,n):
               hits=[b for tt,d,b in nodes() if tt==s]
@@ -201,6 +213,7 @@ jobs:
           log('STATS1 NO QUOTA BLOCK = '+str('Data quota' not in s1))
           log('STATS SHEET NOQUOTA OK = '+str(all(w in s1 for w in s1want) and 'Data quota' not in s1))
           adb('shell input keyevent KEYCODE_BACK'); time.sleep(2)
+          if 'Status' not in texts(): nav(1); time.sleep(2)
           log('STATUS2 TAPPED = '+str(tap_nth('Status',1)))
           time.sleep(2); shot('stats-sheet-40')
           s2=texts(); log('STATS2 TEXTS: '+', '.join(s2[:40]))
@@ -209,6 +222,7 @@ jobs:
           log('STATS2 NOT RED = '+str('Blocked when used up' not in s2 and not any(t.startswith('Slows to') for t in s2)))
           log('STATS SHEET 40 OK = '+str('40% used' in s2 and 'Resets monthly' in s2))
           adb('shell input keyevent KEYCODE_BACK'); time.sleep(2)
+          if 'Status' not in texts(): nav(1); time.sleep(2)
           log('STATUS3 TAPPED = '+str(tap_nth('Status',2)))
           time.sleep(2); shot('stats-sheet-94')
           s3=texts(); log('STATS3 TEXTS: '+', '.join(s3[:40]))

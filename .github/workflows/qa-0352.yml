@@ -1,8 +1,8 @@
-name: QA v0.3.52 Tethering one screen (throwaway)
+name: QA VPN page redesign (throwaway)
 
 on:
   push:
-    branches: [tethering-one-screen]
+    branches: [qa-0352-vpnpage]
   workflow_dispatch:
 
 permissions:
@@ -169,6 +169,15 @@ jobs:
           after=texts()
           log('SCROLL CHANGES CONTENT = '+str(before!=after))
           shot('tethering-after-swipe-attempt')
+          # VPN page redesign checks (both emulators)
+          nav(2); time.sleep(2); shot('vpn-page')
+          vp=texts(); log('VPN PAGE TEXTS: '+', '.join(vp[:28]))
+          log('VPN PAGE OK = '+str(all(w in vp for w in ['Servers','Add server','Error log','No errors','Not connected','VPN is off'])))
+          log('VPN PAGE NO MODE CARD = '+str('Mode' not in vp and 'Enter by hand' not in vp))
+          log('VPN PAGE COVERAGE = '+str('Other devices only' in vp))
+          adb(f'shell input swipe {W//2} {int(H*0.72)} {W//2} {int(H*0.30)} 500'); time.sleep(2)
+          log('VPN SCROLL CHANGES CONTENT = '+str(vp!=texts()))
+          nav(0); time.sleep(2)
           # Manage row still opens the system screen
           tapped=False
           for t,d,b in ns:
@@ -213,7 +222,9 @@ jobs:
               adb('shell monkey -p app.routify -c android.intent.category.LAUNCHER 1'); time.sleep(9)
               nav(2); time.sleep(2)
               if not tap_text('Paste vless:// or vmess:// link'):
-                  adb(f'shell input tap {W//2} {int(H*0.22)}'); time.sleep(2)
+                  for t,d,b in nodes():
+                      if t=='Add server':
+                          adb(f'shell input tap {W//2} {b[3]+70}'); time.sleep(2); break
               LINK='vless://00000000-0000-0000-0000-000000000000@example.com:443?security=tls&type=ws#QA-tile'
               log('TYPE OUT: '+adb('shell input text "' + "'" + LINK + "'" + '"').strip())
               time.sleep(1)
@@ -233,6 +244,7 @@ jobs:
                   added='QA-tile' in vt or 'example.com' in vt
                   shot('vpn-server-added-scrolled')
               log('SERVER ADDED = '+str(added))
+              log('VPN PAGE STILL NO MODE = '+str('Enter by hand' not in vt and 'Servers' in vt))
               # 3. tap VPN tile -> connect
               qs_open(); log('TAP VPN TILE (connect): '+str(tap_any('VPN'))); qs_close(); time.sleep(12)
               adb('shell monkey -p app.routify -c android.intent.category.LAUNCHER 1'); time.sleep(6)

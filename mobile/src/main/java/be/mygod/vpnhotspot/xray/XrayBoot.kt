@@ -47,7 +47,7 @@ object XrayBoot {
     fun appOpened() {
         if (openHandled) return
         openHandled = true
-        if (!app.pref.getBoolean(be.mygod.vpnhotspot.BootReceiver.KEY, false) || !XrayController.wantConnected || running) return
+        if (!app.pref.getBoolean(be.mygod.vpnhotspot.BootReceiver.KEY, true) || !XrayController.wantConnected || running) return
         running = true
         XrayController.appendLog("Auto start: Routify was opened again and the VPN was on, restarting it from zero")
         scope.launch {

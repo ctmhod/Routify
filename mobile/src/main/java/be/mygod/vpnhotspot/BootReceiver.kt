@@ -35,7 +35,7 @@ class BootReceiver : BroadcastReceiver() {
             set(value) = app.packageManager.setComponentEnabledSetting(componentName,
                     if (value) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
                     else PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
-        private suspend fun isUserEnabled() = withContext(Dispatchers.IO) { app.pref.getBoolean(KEY, false) }
+        private suspend fun isUserEnabled() = withContext(Dispatchers.IO) { app.pref.getBoolean(KEY, true) }
         suspend fun onUserSettingUpdated(shouldStart: Boolean) = configMutex.withLock {
             enabled = shouldStart && loadConfigLocked()?.startables?.isEmpty() == false
         }

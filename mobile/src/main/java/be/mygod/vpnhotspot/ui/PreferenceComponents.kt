@@ -196,16 +196,18 @@ fun CompactSettingsColumn(
     ) { measurables, constraints ->
         val width = constraints.maxWidth
         val childConstraints = constraints.copy(minWidth = width, maxWidth = width, minHeight = 0)
-        // Pass 1: natural (unclipped) heights.
-        val natural = measurables.map { it.measure(childConstraints.copy(maxHeight = Constraints.Infinity)) }
-        val totalNatural = natural.sumOf { it.height }
-        val placeables = if (totalNatural <= constraints.maxHeight) {
-            natural
+        // Natural (unclipped) heights via intrinsics: a Measurable may not be measured twice in one
+        // pass, so the shrink decision has to come from maxIntrinsicHeight, not a probe measure.
+        val natural = measurables.map { it.maxIntrinsicHeight(width) }
+        val totalNatural = natural.sum()
+        val placeables = if (totalNatural <= constraints.maxHeight || natural.any { it == Constraints.Infinity }) {
+            // fits (or an intrinsic is unusable): every child measured once at its natural height
+            measurables.map { it.measure(childConstraints) }
         } else {
-            // Pass 2 (genuine overflow only): shrink every child proportionally.
+            // Genuine overflow: shrink every child proportionally, one measure each.
             val scale = constraints.maxHeight.toFloat() / totalNatural
             measurables.mapIndexed { index, measurable ->
-                measurable.measure(childConstraints.copy(maxHeight = (natural[index].height * scale).toInt()))
+                measurable.measure(childConstraints.copy(maxHeight = (natural[index] * scale).toInt()))
             }
         }
         layout(width, constraints.maxHeight) {

@@ -236,7 +236,11 @@ fun TetheringScreen(
         )
         launcher::launch
     }
-    val showRepeater = inspectionMode || Services.p2p != null
+    // Throwaway QA hook (never merged): fake an active repeater so layout checks see a long BSSID.
+    val qaRepeaterGroup = if (ClientCardsQa.enabled) remember { ClientCardsQa.fakeRepeaterGroup() } else null
+    val repeaterActiveEff = if (ClientCardsQa.enabled) true else repeaterActive
+    val repeaterGroupEff = qaRepeaterGroup ?: repeaterGroup
+    val showRepeater = ClientCardsQa.enabled || inspectionMode || Services.p2p != null
     val showBluetooth = inspectionMode || (context.packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH) &&
             bluetoothTethering != null)
     val bluetoothActive = remember(showBluetooth, bluetoothTethering, bluetoothVersion, tetherStates.tethered) {
@@ -257,7 +261,7 @@ fun TetheringScreen(
             item(key = "header_wifi_sharing") { SectionHeader(R.string.tethering_section_wifi_sharing) }
             preferenceGroup(key = "wifi_sharing") {
                 if (showRepeater) {
-                    val active = repeaterActive == true
+                    val active = repeaterActiveEff == true
                     val toggleRepeater: () -> Unit = {
                         if (active) onStopRepeater() else BatteryAsk.gate(context) {
                             startRepeater(if (Build.VERSION.SDK_INT >= 33) {
@@ -269,12 +273,12 @@ fun TetheringScreen(
                         TetheringRow(
                             icon = R.drawable.ic_router,
                             title = stringResource(R.string.title_repeater),
-                            summary = if (active && repeaterGroup == null) {
+                            summary = if (active && repeaterGroupEff == null) {
                                 // The group details can arrive late. If Android already lists the Wi-Fi Direct interface as a hotspot, say it is running.
                                 val p2p = tetherStates.localOnly.firstOrNull { it.startsWith("p2p") }
                                 AnnotatedString(if (p2p != null) "Running on $p2p. Waiting for the connection details." else
                                     "Starting the group... It is created again by itself if it drops.")
-                            } else repeaterSummary(context, repeaterGroup, ifaceLookup, linkStyles),
+                            } else repeaterSummary(context, repeaterGroupEff, ifaceLookup, linkStyles),
                             checked = active,
                             onClick = onConfigureRepeater,
                             onCheckedChange = toggleRepeater,

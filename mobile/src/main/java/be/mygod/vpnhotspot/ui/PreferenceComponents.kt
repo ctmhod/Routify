@@ -65,6 +65,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
@@ -83,6 +84,7 @@ import androidx.compose.ui.text.fromHtml
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -139,10 +141,10 @@ fun SettingsList(
 }
 
 class CompactSettingsScope {
-    val children = ArrayList<@Composable ColumnScope.() -> Unit>()
+    val children = ArrayList<@Composable () -> Unit>()
 
     fun item(key: Any? = null, content: @Composable () -> Unit) {
-        val child: @Composable ColumnScope.() -> Unit = if (key == null) {
+        val child: @Composable () -> Unit = if (key == null) {
             { content() }
         } else {
             { composeKey(key) { content() } }
@@ -156,31 +158,27 @@ class CompactSettingsScope {
         PreferenceGroupScope(rows).apply(content)
         rows.forEachIndexed { index, rowContent ->
             if (index > 0) {
-                val spacer: @Composable ColumnScope.() -> Unit = {
-                    Spacer(Modifier.height(ListItemDefaults.SegmentedGap))
-                }
-                children += spacer
+                children += { Spacer(Modifier.height(ListItemDefaults.SegmentedGap)) }
             }
-            val child: @Composable ColumnScope.() -> Unit = {
+            children += {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f, fill = false)
                         .padding(horizontal = 16.dp),
                 ) {
                     rowContent()
                 }
             }
-            children += child
         }
     }
 }
 
 /**
  * Non-scrolling counterpart of [SettingsList]: the same item/preferenceGroup DSL laid out in a
- * plain [Column] that never scrolls and never shows a scrollbar. Rows share the leftover height
- * through weights and compress below their minimum height instead of overflowing, so every row
- * stays visible on one screen.
+ * plain column that never scrolls and never shows a scrollbar. Every child is first measured at
+ * its natural height, so a row with a longer summary (e.g. the Repeater row's BSSID line) gets all
+ * the height its text needs and is never clipped while siblings leave space unused. Only when the
+ * natural heights genuinely exceed the screen are all children shrunk proportionally.
  */
 @Composable
 fun CompactSettingsColumn(
@@ -188,14 +186,35 @@ fun CompactSettingsColumn(
     contentPadding: PaddingValues = PaddingValues(vertical = 4.dp),
     content: CompactSettingsScope.() -> Unit,
 ) {
-    Column(
+    val scope = CompactSettingsScope()
+    scope.content()
+    Layout(
         modifier = modifier
             .fillMaxSize()
             .padding(contentPadding),
-    ) {
-        val scope = CompactSettingsScope()
-        scope.content()
-        for (child in scope.children) child()
+        content = { for (child in scope.children) child() },
+    ) { measurables, constraints ->
+        val width = constraints.maxWidth
+        val childConstraints = constraints.copy(minWidth = width, maxWidth = width, minHeight = 0)
+        // Pass 1: natural (unclipped) heights.
+        val natural = measurables.map { it.measure(childConstraints.copy(maxHeight = Constraints.Infinity)) }
+        val totalNatural = natural.sumOf { it.height }
+        val placeables = if (totalNatural <= constraints.maxHeight) {
+            natural
+        } else {
+            // Pass 2 (genuine overflow only): shrink every child proportionally.
+            val scale = constraints.maxHeight.toFloat() / totalNatural
+            measurables.mapIndexed { index, measurable ->
+                measurable.measure(childConstraints.copy(maxHeight = (natural[index].height * scale).toInt()))
+            }
+        }
+        layout(width, constraints.maxHeight) {
+            var y = 0
+            for (placeable in placeables) {
+                placeable.place(0, y)
+                y += placeable.height
+            }
+        }
     }
 }
 

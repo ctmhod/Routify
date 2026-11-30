@@ -1,6 +1,7 @@
 package be.mygod.vpnhotspot.ui
 
 import android.net.MacAddress
+import android.net.wifi.p2p.WifiP2pGroup
 import androidx.compose.ui.text.AnnotatedString
 import be.mygod.vpnhotspot.client.Client
 import be.mygod.vpnhotspot.client.ClientAddressInfo
@@ -25,6 +26,23 @@ object ClientCardsQa {
         }
         client.active = true
         return client
+    }
+
+    /** Fake active Wi-Fi Direct group with a long BSSID, for Tethering page layout checks. */
+    fun fakeRepeaterGroup(): WifiP2pGroup {
+        val group = WifiP2pGroup()
+        fun setField(name: String, value: Any?) {
+            val field = WifiP2pGroup::class.java.getDeclaredField(name)
+            field.isAccessible = true
+            field.set(group, value)
+        }
+        setField("mNetworkName", "DIRECT-qa-LivingRoom")
+        setField("mIsGroupOwner", true)
+        setField("mInterface", "p2p0")
+        setField("mFrequency", 2462)
+        setField("interfaceAddress", byteArrayOf(
+            0x8e.toByte(), 0x83.toByte(), 0xe1.toByte(), 0x85.toByte(), 0x49.toByte(), 0x7f.toByte()))
+        return group
     }
 
     fun fakeRows(): List<ClientViewModel.ClientRowState> {

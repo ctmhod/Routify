@@ -826,11 +826,15 @@ object XrayController {
         appendLog("Link: ${server.describe()} | used: TLS name=${resolved.sni.ifEmpty { resolved.wsHost.ifEmpty { resolved.host } }} hostHeader=${resolved.wsHost} address=${resolved.host}")
         val cfg = android.util.Base64.encodeToString(config(resolved).toByteArray(), android.util.Base64.NO_WRAP)
         val d = dir.absolutePath
+        // APPEND (-A), never insert at position 1: LimitsEnforcer's accounting/limit/block chains
+        // insert at position 1 and must always see client packets first, so that a blocked or
+        // over-quota client is dropped BEFORE Xray's REDIRECT/TPROXY grabs its traffic (a client
+        // intercepted by Xray never reaches the per-client forwarding rules again).
         val rules = ifaces.joinToString("\n") { i ->
-            "iptables -w 30 -t nat -I PREROUTING -i ${quote(i)} -j $CHAIN"
+            "iptables -w 30 -t nat -A PREROUTING -i ${quote(i)} -j $CHAIN"
         }
         val udpJumps = ifaces.joinToString("\n") { i ->
-            "iptables -w 30 -t mangle -I PREROUTING -i ${quote(i)} -p udp -j $UCHAIN"
+            "iptables -w 30 -t mangle -A PREROUTING -i ${quote(i)} -p udp -j $UCHAIN"
         }
         val unapply = """
             iptables -w 30 -t nat -S PREROUTING 2>/dev/null | grep -E -- "-j $CHAIN" | sed 's/^-A/iptables -w 30 -t nat -D/' | while read -r l; do sh -c "${'$'}l"; done

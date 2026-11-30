@@ -368,6 +368,9 @@ class ClientViewModel : ViewModel(), DefaultLifecycleObserver {
     suspend fun toggleBlocked(row: ClientRowState) = withContext(Dispatchers.IO) {
         val wasWorking = TrafficRecorder.isWorking(row.client.mac)
         AppDatabase.instance.clientRecordDao.update(row.record.copy(blocked = !row.record.blocked))
+        // LimitsEnforcer enforces the block in its own chains (proxied traffic bypasses the
+        // daemon's per-client rules); wake it so the change applies within seconds.
+        be.mygod.vpnhotspot.limits.LimitsEnforcer.requestUpdate()
         !wasWorking && !row.record.blocked
     }
 

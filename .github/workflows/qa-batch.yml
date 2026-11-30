@@ -89,6 +89,9 @@ jobs:
           ROUTIFY_KEY_PASSWORD: ${{ secrets.ROUTIFY_KEY_PASSWORD }}
         run: ./gradlew assembleRelease --no-daemon --stacktrace -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
 
+      - name: Unit-test limits script generation
+        run: ./gradlew :mobile:testReleaseUnitTest --tests 'be.mygod.vpnhotspot.limits.LimitsScriptTest' --no-daemon
+
       - name: Pick x86_64 APK
         run: |
           ls -l mobile/build/outputs/apk/release/
@@ -199,6 +202,13 @@ jobs:
           log('STATS SHEET OPEN = '+str('Packets' in tx1))
           log('STATS TOTALS REFRESH WHILE OPEN = '+str(tx1!=tx2 and 'Packets' in tx2))
           adb('shell input keyevent 4'); time.sleep(3)
+          # --- Block chip flips to Unblock in the UI (iptables enforcement needs root: unit-tested + phone-only) ---
+          log('BLOCK CHIP TAPPED = '+str(tap_text('Block')))
+          time.sleep(2); shot('client-blocked')
+          log('BLOCK FLIPS TO UNBLOCK = '+str('Unblock' in texts()))
+          log('UNBLOCK CHIP TAPPED = '+str(tap_text('Unblock')))
+          time.sleep(2)
+          log('UNBLOCK RESTORES BLOCK = '+str('Block' in texts()))
           # --- Settings: row renamed, maintenance row gone ---
           nav(3); time.sleep(3)
           shot('settings-top')

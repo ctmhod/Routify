@@ -10,6 +10,7 @@ import be.mygod.vpnhotspot.room.AppDatabase
 import be.mygod.vpnhotspot.root.RootManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -332,9 +333,9 @@ object LimitsEnforcer {
         }
     }
 
-    private class Plan(val ip: String, val mac: String, val down: Long, val up: Long, val drop: Boolean)
+    internal class Plan(val ip: String, val mac: String, val down: Long, val up: Long, val drop: Boolean)
 
-    private fun buildRebuild(plans: List<Plan>): String = buildString {
+    internal fun buildRebuild(plans: List<Plan>): String = buildString {
         append(CLEAN_SCRIPT)
         for (c in CHAINS) append("$IPT -N $c 2>/dev/null; $IPT -F $c\n")
         append("$IPT -I PREROUTING 1 -j routify_acct_in\n")
@@ -349,10 +350,17 @@ object LimitsEnforcer {
                 append("$IPT -A routify_lim_in -s ${p.ip} -j DROP\n")
                 append("$IPT -A routify_lim_out -d ${p.ip} -j DROP\n")
             } else {
+                // Byte-mode hashlimit REQUIRES an explicit burst: without --hashlimit-burst the
+                // userspace check leaves cfg.burst = 0, and on hashlimit revisions 1/2 (kernels
+                // older than ~5.18) that makes credit_cap = 0 so every packet matches "above" and
+                // the limit acts as a full block. Two seconds' worth of the rate passes the
+                // userspace minimum (one second) and keeps bursts small.
                 if (p.up > 0) append("$IPT -A routify_lim_in -s ${p.ip} -m hashlimit " +
-                    "--hashlimit-above ${p.up}kb/s --hashlimit-mode srcip --hashlimit-name ru$tag -j DROP\n")
+                    "--hashlimit-above ${p.up}kb/s --hashlimit-burst ${p.up * 2}kb " +
+                    "--hashlimit-mode srcip --hashlimit-name ru$tag -j DROP\n")
                 if (p.down > 0) append("$IPT -A routify_lim_out -d ${p.ip} -m hashlimit " +
-                    "--hashlimit-above ${p.down}kb/s --hashlimit-mode dstip --hashlimit-name rd$tag -j DROP\n")
+                    "--hashlimit-above ${p.down}kb/s --hashlimit-burst ${p.down * 2}kb " +
+                    "--hashlimit-mode dstip --hashlimit-name rd$tag -j DROP\n")
             }
         }
     }
@@ -420,14 +428,24 @@ object LimitsEnforcer {
         }
         // 3. limits for each client
         val now = readAt
-        val allMacs = (macs + wanted.values).toSortedSet()
+        // The Block chip (ClientRecord.blocked) only edits the daemon's client list, but proxied
+        // traffic never passes those per-client rules, so enforce it here too: blocked clients get
+        // unconditional DROPs in our chains (which run before Xray's interception).
+        val blockedMacs = try {
+            AppDatabase.instance.clientRecordDao.observeBlockedMacs().first()
+                .map { it.toString().lowercase() }.toSet()
+        } catch (e: Exception) {
+            Timber.w(e)
+            emptySet()
+        }
+        val allMacs = (macs + wanted.values + blockedMacs).toSortedSet()
         val plans = ArrayList<Plan>()
         val limitedMacs = HashMap<String, Triple<Long, Long, Boolean>>()
         for (mac in allMacs) {
             val eff = LimitsStore.effective(mac)
             var down = eff.down
             var up = eff.up
-            var drop = false
+            var drop = mac in blockedMacs
             if (eff.quota > 0) {
                 val total = totalBytes(mac)
                 var usage = LimitsStore.usage(mac)

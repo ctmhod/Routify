@@ -45,6 +45,8 @@ data class Defaults(
     val quota: Long = 0,
     val rule: ResetRule = ResetRule.MONTHLY,
     val action: OverAction = OverAction.BLOCK,
+    /** Speed (kB/s) devices are slowed to when "Slow to" is the action and they have no value of their own. */
+    val throttle: Long = DEFAULT_THROTTLE_KB,
 )
 
 /** Null fields mean "use the default from Settings"; null throttle means the built-in 32 kB/s. */
@@ -87,13 +89,14 @@ object LimitsStore {
             quota = o.longOrNull("quota") ?: 0,
             rule = o.enumOrNull<ResetRule>("rule") ?: ResetRule.MONTHLY,
             action = o.enumOrNull<OverAction>("action") ?: OverAction.BLOCK,
+            throttle = o.longOrNull("throttle")?.takeIf { it > 0 } ?: DEFAULT_THROTTLE_KB,
         )
     }
 
     @Synchronized
     fun setDefaults(d: Defaults) {
         val o = JSONObject().put("down", d.down).put("up", d.up).put("quota", d.quota)
-            .put("rule", d.rule.name).put("action", d.action.name)
+            .put("rule", d.rule.name).put("action", d.action.name).put("throttle", d.throttle)
         app.pref.edit().putString(KEY_DEFAULTS, o.toString()).apply()
     }
 
@@ -155,7 +158,7 @@ object LimitsStore {
         val d = defaults()
         val o = clientOverride(mac)
         return Effective(o.down ?: d.down, o.up ?: d.up, o.quota ?: d.quota, o.rule ?: d.rule, o.action ?: d.action,
-            o.throttle ?: DEFAULT_THROTTLE_KB)
+            o.throttle ?: d.throttle)
     }
 }
 

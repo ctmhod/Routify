@@ -110,7 +110,7 @@ fun ClientLimitsDialog(mac: String, deviceName: String, onDismiss: () -> Unit) {
     var quota by remember { mutableStateOf(current.quota?.toString() ?: "") }
     var rule by remember { mutableStateOf(current.rule ?: defaults.rule) }
     var action by remember { mutableStateOf(current.action ?: defaults.action) }
-    var throttle by remember { mutableStateOf((current.throttle ?: DEFAULT_THROTTLE_KB).toString()) }
+    var throttle by remember { mutableStateOf((current.throttle ?: defaults.throttle).toString()) }
     var used by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(mac) {
         used = try {
@@ -244,6 +244,7 @@ fun DefaultLimitsRow() {
         var quota by remember { mutableStateOf(if (saved.quota > 0) saved.quota.toString() else "") }
         var rule by remember { mutableStateOf(saved.rule) }
         var action by remember { mutableStateOf(saved.action) }
+        var throttle by remember { mutableStateOf(saved.throttle.toString()) }
         fun shortAction(a: OverAction) = when (a) {
             OverAction.BLOCK -> "Block"
             OverAction.THROTTLE -> "Slow to"
@@ -303,6 +304,10 @@ fun DefaultLimitsRow() {
                         OverAction.entries.map { it to shortAction(it) },
                         action,
                     ) { action = it }
+                    if (action == OverAction.THROTTLE) {
+                        NumberField("Slow down to (kB/s)", throttle, { throttle = it }, "32", Modifier.fillMaxWidth(),
+                            centered = true)
+                    }
                     Text("Usage counting starts once a quota is set.")
                 }
                 Spacer(Modifier.height(16.dp))
@@ -315,6 +320,7 @@ fun DefaultLimitsRow() {
                             quota = quota.toLongOrNull() ?: 0,
                             rule = rule,
                             action = action,
+                            throttle = throttle.toLongOrNull()?.takeIf { it > 0 } ?: DEFAULT_THROTTLE_KB,
                         )
                         LimitsStore.setDefaults(d)
                         saved = d

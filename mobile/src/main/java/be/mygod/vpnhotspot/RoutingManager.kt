@@ -17,6 +17,7 @@ import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -64,6 +65,38 @@ abstract class RoutingManager(private val caller: Any, val downstream: String, p
         private val active = MutableScatterMap<String, RoutingManager>()
         private val monitor = Mutex()
         private var cleaning: CompletableDeferred<Unit>? = null
+
+        private const val AUTO_CLEAN_DEBOUNCE_MS = 3_000L
+        private const val AUTO_CLEAN_MIN_INTERVAL_MS = 60_000L
+        private val autoCleanLock = Any()
+        private var autoCleanJob: Job? = null
+        private var lastAutoCleanAt = 0L
+
+        /**
+         * Automatic clean/reapply of routing rules, triggered by network or app settings changes.
+         * Debounced (bursts coalesce into one run), single-flight via [cleaning], and skipped while
+         * nothing is tethered or within a minute of the previous auto clean (which also absorbs the
+         * network-callback churn a clean's own restart causes). [clean] itself is a no-op when no
+         * manager is active, but the root round-trip is wasted work, hence the active check.
+         */
+        @OptIn(DelicateCoroutinesApi::class)
+        fun requestAutoClean() {
+            Timber.d("Auto clean requested")
+            synchronized(autoCleanLock) {
+                if (autoCleanJob?.isActive == true) return
+                autoCleanJob = GlobalScope.launch {
+                    delay(AUTO_CLEAN_DEBOUNCE_MS)
+                    synchronized(autoCleanLock) { autoCleanJob = null }
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    // Covers both burst protection and the churn a clean's own restart causes.
+                    if (now - lastAutoCleanAt < AUTO_CLEAN_MIN_INTERVAL_MS) return@launch
+                    if (monitor.withLock { active.isEmpty() }) return@launch
+                    lastAutoCleanAt = now
+                    Timber.i("Auto clean/reapply routing rules")
+                    clean().join()
+                }
+            }
+        }
 
         // clean() is a global reset; don't tie it to this composition's scope or
         // navigating away mid-clean leaves managers started but without routing.

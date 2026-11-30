@@ -374,14 +374,6 @@ row("routify_theme") { ThemeRow() }
         }
         item(key = "sec_help") {
             PreferenceGroup(title = "Maintenance and help") {
-row(R.string.settings_service_clean) {
-                PreferenceRow(
-                    icon = R.drawable.ic_cleaning_services,
-                    title = stringResource(R.string.settings_service_clean),
-                    summary = stringResource(R.string.settings_service_clean_summary),
-                    onClick = { if (!inspectionMode) RoutingManager.clean() },
-                )
-            }
 row("routify_update") { UpdateRow() }
 row(R.string.settings_misc_logcat) {
                 PreferenceRow(

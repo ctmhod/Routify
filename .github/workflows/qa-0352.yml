@@ -172,11 +172,16 @@ jobs:
           # VPN page redesign checks (both emulators)
           nav(2); time.sleep(2); shot('vpn-page')
           vp=texts(); log('VPN PAGE TEXTS: '+', '.join(vp[:28]))
-          log('VPN PAGE OK = '+str(all(w in vp for w in ['Servers','Add server','Error log','No errors','Disconnected','VPN is off'])))
+          vpwant=['Servers','Add server','Error log','No errors','Disconnected','VPN is off']
           log('VPN PAGE NO MODE CARD = '+str('Mode' not in vp and 'Enter by hand' not in vp))
           log('VPN PAGE COVERAGE = '+str('Other devices only' in vp))
           adb(f'shell input swipe {W//2} {int(H*0.72)} {W//2} {int(H*0.30)} 500'); time.sleep(2)
-          log('VPN SCROLL CHANGES CONTENT = '+str(vp!=texts()))
+          vp2=texts()
+          if vp2!=vp: shot('vpn-page-scrolled'); log('VPN PAGE TEXTS SCROLLED: '+', '.join(vp2[:28]))
+          log('VPN SCROLL CHANGES CONTENT = '+str(vp2!=vp))
+          # Pixel 5 must fit with NO scrolling; tiny screens may scroll as a fallback, so judge the union there.
+          vpall=vp+[t for t in vp2 if t not in vp]
+          log('VPN PAGE OK = '+str(all(w in vpall for w in vpwant) and (PFX!='pixel5' or vp2==vp)))
           nav(0); time.sleep(2)
           # Manage row still opens the system screen
           tapped=False
@@ -204,6 +209,12 @@ jobs:
                       if tt==s:
                           adb(f'shell input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(3); return True
                   return False
+              def ensure_vpn_tab():
+                  for _ in range(2):
+                      nav(2); time.sleep(2)
+                      if 'Servers' in texts(): return True
+                      adb('shell monkey -p app.routify -c android.intent.category.LAUNCHER 1'); time.sleep(6)
+                  return 'Servers' in texts()
               qs_open(); shot('qs-tiles')
               qtx=texts(); log('QS TEXTS: '+', '.join(qtx))
               if 'VPN' not in qtx and not any(d=='VPN' for t,d,b in nodes()):
@@ -217,10 +228,12 @@ jobs:
               focus=adb('shell dumpsys window | grep -E "mCurrentFocus"').strip()
               log('FOCUS AFTER TILE TAP: '+focus)
               log('TILE OPENS APP = '+str('app.routify' in focus))
+              qs_close()
+              adb('shell input keyevent KEYCODE_HOME'); time.sleep(2)
               # 2. add a server through the app UI
               adb('shell am force-stop app.routify')
               adb('shell monkey -p app.routify -c android.intent.category.LAUNCHER 1'); time.sleep(9)
-              nav(2); time.sleep(2)
+              log('VPN TAB READY = '+str(ensure_vpn_tab()))
               if not tap_text('Paste vless:// or vmess:// link'):
                   for t,d,b in nodes():
                       if t=='Add server':
@@ -261,13 +274,13 @@ jobs:
               # 3. tap VPN tile -> connect
               qs_open(); log('TAP VPN TILE (connect): '+str(tap_any('VPN'))); qs_close(); time.sleep(12)
               adb('shell monkey -p app.routify -c android.intent.category.LAUNCHER 1'); time.sleep(6)
-              nav(2); time.sleep(2); shot('vpn-tile-on')
+              ensure_vpn_tab(); shot('vpn-tile-on')
               vt=texts(); log('VPN TAB AFTER TILE CONNECT: '+', '.join(vt[:20]))
               log('TILE CONNECTED = '+str('VPN is on' in vt))
               # 4. tap VPN tile again -> disconnect
               qs_open(); log('TAP VPN TILE (disconnect): '+str(tap_any('VPN'))); qs_close(); time.sleep(8)
               adb('shell monkey -p app.routify -c android.intent.category.LAUNCHER 1'); time.sleep(6)
-              nav(2); time.sleep(2); shot('vpn-tile-off')
+              ensure_vpn_tab(); shot('vpn-tile-off')
               vt=texts(); log('VPN TAB AFTER TILE DISCONNECT: '+', '.join(vt[:20]))
               log('TILE DISCONNECTED = '+str('VPN is off' in vt))
           sh('adb logcat -d -v threadtime > logcat-'+PFX+'.txt')

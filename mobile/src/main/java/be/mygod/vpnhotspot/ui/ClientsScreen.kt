@@ -84,7 +84,8 @@ import java.text.NumberFormat
 fun ClientsScreen(model: ClientViewModel, snackbarHostState: SnackbarHostState) {
     val inspectionMode = LocalInspectionMode.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val rows by model.clientRows.collectAsStateWithLifecycle()
+    val modelRows by model.clientRows.collectAsStateWithLifecycle()
+    val rows = if (ClientCardsQa.enabled) remember { ClientCardsQa.fakeRows() } else modelRows
     val noRoot by model.noRoot.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val blockServiceInactive = stringResource(R.string.clients_popup_block_service_inactive)

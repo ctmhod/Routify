@@ -27,6 +27,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        be.mygod.vpnhotspot.ui.ClientCardsQa.enabled = intent.getBooleanExtra("clients_qa_fake", false)
         // New process: remove half-finished update downloads and old files (no download can be running yet).
         if (savedInstanceState == null) Thread { try { be.mygod.vpnhotspot.ui.AppUpdater.cleanup(applicationContext) } catch (_: Throwable) { } }.start()
         val model by viewModels<ClientViewModel>()

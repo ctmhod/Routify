@@ -383,8 +383,8 @@ fun UpdateRow() {
 
     PreferenceRow(
         icon = R.drawable.ic_system_update,
-        title = "Check for updates",
-        summary = "Installed version: $current. Looks for a newer Routify on GitHub.",
+        title = "Check updates",
+        summary = "Look for a newer version and install it",
         onClick = { UpdateController.show(context) },
     )
     if (open) {

@@ -370,46 +370,33 @@ if (Build.VERSION.SDK_INT >= 30) row(R.string.settings_service_temp_hotspot_use_
 row("routify_theme") { ThemeRow() }
             }
         }
-        item(key = "sec_help") {
-            PreferenceGroup(title = "Maintenance and help") {
-row("routify_update") { UpdateRow() }
-            }
-        }
-        item(key = "routify_developer_group") {
-            PreferenceGroup(title = "Developer") {
-            row("dev_telegram") {
-                PreferenceRow(
-                    icon = R.drawable.ic_star,
-                    title = "Developer",
-                    summary = "@ctmhod on Telegram",
-                    onClick = { if (!inspectionMode) context.launchUrl("https://t.me/ctmhod") },
-                )
-            }
-            row("dev_source") {
-                PreferenceRow(
-                    icon = R.drawable.ic_star,
-                    title = "Source code",
-                    summary = "github.com/ctmhod/Routify",
-                    onClick = { if (!inspectionMode) context.launchUrl("https://github.com/ctmhod/Routify") },
-                )
-            }
-            row("dev_releases") {
-                PreferenceRow(
-                    icon = R.drawable.ic_star,
-                    title = "Releases",
-                    summary = "Download the latest Routify",
-                    onClick = { if (!inspectionMode) context.launchUrl("https://github.com/ctmhod/Routify/releases") },
-                )
-            }
-            row("dev_issues") {
-                PreferenceRow(
-                    icon = R.drawable.ic_star,
-                    title = "Report an issue",
-                    summary = "Bugs and feature requests on GitHub",
-                    onClick = { if (!inspectionMode) context.launchUrl("https://github.com/ctmhod/Routify/issues") },
-                )
-            }
-            if (developerOptionsOn(context)) row("routify_error_log") { ErrorLogRow() }
+        item(key = "sec_about") {
+            PreferenceGroup(title = "About") {
+                row("routify_update") { UpdateRow() }
+                row("dev_source") {
+                    PreferenceRow(
+                        icon = R.drawable.ic_star,
+                        title = "Source code",
+                        summary = "github.com/ctmhod/Routify",
+                        onClick = { if (!inspectionMode) context.launchUrl("https://github.com/ctmhod/Routify") },
+                    )
+                }
+                row("dev_issues") {
+                    PreferenceRow(
+                        icon = R.drawable.ic_star,
+                        title = "Report issue",
+                        summary = "github.com/ctmhod/Routify/issues",
+                        onClick = { if (!inspectionMode) context.launchUrl("https://github.com/ctmhod/Routify/issues") },
+                    )
+                }
+                row("dev_telegram") {
+                    PreferenceRow(
+                        icon = R.drawable.ic_star,
+                        title = "Contact developer",
+                        summary = "@ctmhod on Telegram",
+                        onClick = { if (!inspectionMode) context.launchUrl("https://t.me/ctmhod") },
+                    )
+                }
             }
         }
     }

@@ -19,7 +19,6 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -188,22 +187,19 @@ fun ClientLimitsDialog(mac: String, deviceName: String, onDismiss: () -> Unit) {
                     Text("Send this device through the VPN (applies next time you connect)", modifier = Modifier.weight(1f))
                     androidx.compose.material3.Switch(checked = useVpn, onCheckedChange = { useVpn = it })
                 }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(
-                        used?.let { "Used in this period: ${Formatter.formatFileSize(context, it)}" }
-                            ?: "Usage counting starts once a quota is set.",
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = {
+                Text(
+                    used?.let { "Used in this period: ${Formatter.formatFileSize(context, it)}" }
+                        ?: "Usage counting starts once a quota is set.",
+                )
+                androidx.compose.material3.OutlinedButton(
+                    onClick = {
                         scope.launch {
                             LimitsEnforcer.resetUsage(mac)
                             used = 0
                         }
-                    }) { Text("Reset usage now") }
-                }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Reset usage") }
             }
         },
         confirmButton = {

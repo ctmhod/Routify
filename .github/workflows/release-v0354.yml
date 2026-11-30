@@ -172,7 +172,7 @@ jobs:
           Not sure which one? Use the universal file.
 
           New in this version:
-          - Check updates dialog: plain wording, "You are on the latest version", "A new version is available", "Downloading update... N%" with a Cancel button, and "Ready to install". No version numbers.
+          - Check updates dialog: plain wording, "You are on the latest version", "A new version is available", "Downloading update... N%" with a Cancel button. After the download it goes straight to Android's installer, or shows an "Allow installation" dialog with Open Settings if installs are not allowed. No version numbers.
           - Works on Android 10: the automatic routing clean-up is guarded so it can never stop the app at start.
           - Includes everything from v0.3.53 and before it.
           - Needs Android 10 or newer.

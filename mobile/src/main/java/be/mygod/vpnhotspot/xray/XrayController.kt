@@ -659,9 +659,9 @@ object XrayController {
         }
     }
 
-    /** Off by default. When on, Xray accepts expired or untrusted server certificates (less safe). */
+    /** On by default (his choice). When on, Xray accepts expired or untrusted server certificates (less safe). */
     var allowInsecure: Boolean
-        get() = prefs.getBoolean("allow_insecure", false)
+        get() = prefs.getBoolean("allow_insecure", true)
         set(v) = prefs.edit().putBoolean("allow_insecure", v).apply()
 
     @Volatile private var watching = false

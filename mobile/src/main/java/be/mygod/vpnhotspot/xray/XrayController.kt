@@ -73,9 +73,9 @@ object XrayController {
     var deviceOnly: Boolean
         get() = prefs.getBoolean("device_only", false)
         set(v) = prefs.edit().putBoolean("device_only", v).apply()
-    /** Off: Connect shares to other devices only. On: this phone or tablet is on the VPN too. */
+    /** Off: Connect shares to other devices only. On (default): this phone or tablet is on the VPN too. */
     var phoneVpn: Boolean
-        get() = prefs.getBoolean("phone_vpn", false)
+        get() = prefs.getBoolean("phone_vpn", true)
         set(v) = prefs.edit().putBoolean("phone_vpn", v).apply()
 
     /** Off (default): when the server passes nothing, hotspot clients keep the normal connection. On: they are blocked until it works. */

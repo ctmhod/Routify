@@ -8,6 +8,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -28,7 +30,12 @@ private fun Pick(label: String, value: String, options: List<String>, emptyLabel
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
         )
-        Box(Modifier.matchParentSize().clickable { open = true })
+        Box(
+            Modifier
+                .matchParentSize()
+                .semantics { contentDescription = "$label: ${value.ifEmpty { emptyLabel }}" }
+                .clickable { open = true },
+        )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             options.forEach { o -> DropdownMenuItem(text = { Text(o.ifEmpty { emptyLabel }) }, onClick = { onPick(o); open = false }) }
         }

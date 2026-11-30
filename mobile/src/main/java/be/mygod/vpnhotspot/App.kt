@@ -33,6 +33,7 @@ import be.mygod.vpnhotspot.util.Services
 import be.mygod.vpnhotspot.util.getRootCause
 import be.mygod.vpnhotspot.util.privateLookup
 import be.mygod.vpnhotspot.widget.SmartSnackbar
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.DEBUG_PROPERTY_NAME
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.DEBUG_PROPERTY_VALUE_ON
@@ -84,22 +85,34 @@ class App : Application() {
         super.onCreate()
         ServiceNotification.updateNotificationChannels()
         // Auto clean/reapply routing rules on any network or app settings change (debounced in RoutingManager).
-        @OptIn(DelicateCoroutinesApi::class)
-        GlobalScope.launch {
-            be.mygod.vpnhotspot.net.monitor.Upstreams.primary.collect { RoutingManager.requestAutoClean() }
-        }
-        @OptIn(DelicateCoroutinesApi::class)
-        GlobalScope.launch {
-            be.mygod.vpnhotspot.net.monitor.Upstreams.fallback.collect { RoutingManager.requestAutoClean() }
-        }
-        @OptIn(DelicateCoroutinesApi::class)
-        GlobalScope.launch {
+        // This is a convenience feature: nothing here may ever take the app down at start, so every source
+        // is optional (TetherType.changes only exists on Android 11+) and any failure is logged and dropped.
+        autoCleanOn { be.mygod.vpnhotspot.net.monitor.Upstreams.primary.collect { RoutingManager.requestAutoClean() } }
+        autoCleanOn { be.mygod.vpnhotspot.net.monitor.Upstreams.fallback.collect { RoutingManager.requestAutoClean() } }
+        if (Build.VERSION.SDK_INT >= 30) autoCleanOn {
             be.mygod.vpnhotspot.net.TetherType.changes.collect { RoutingManager.requestAutoClean() }
         }
         // Bookkeeping keys written on every limits tick are not settings changes.
         val autoCleanIgnored = setOf("routify.limits.usage", "routify.acct.totals")
         pref.registerOnSharedPreferenceChangeListener { _, key ->
-            if (key != null && key !in autoCleanIgnored) RoutingManager.requestAutoClean()
+            if (key != null && key !in autoCleanIgnored) try {
+                RoutingManager.requestAutoClean()
+            } catch (e: Throwable) {
+                Timber.w(e, "Auto clean request failed")
+            }
+        }
+    }
+
+    @OptIn(DelicateCoroutinesApi::class)
+    private fun autoCleanOn(block: suspend () -> Unit) {
+        GlobalScope.launch {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Timber.w(e, "Auto clean trigger disabled")
+            }
         }
     }
 

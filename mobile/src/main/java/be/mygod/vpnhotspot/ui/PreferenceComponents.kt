@@ -203,10 +203,11 @@ fun CompactSettingsColumn(
         // layer transform, so every row stays tappable.
         val placeables = measurables.map { it.measure(childConstraints) }
         val total = placeables.sumOf { it.height }
-        val scale = if (total > constraints.maxHeight && total > 0) {
+        val boundedHeight = constraints.hasBoundedHeight
+        val scale = if (boundedHeight && total > constraints.maxHeight && total > 0) {
             constraints.maxHeight.toFloat() / total
         } else 1f
-        layout(width, constraints.maxHeight) {
+        layout(width, if (boundedHeight) constraints.maxHeight else total) {
             var y = 0f
             for (placeable in placeables) {
                 placeable.placeWithLayer(0, (y * scale).toInt()) {

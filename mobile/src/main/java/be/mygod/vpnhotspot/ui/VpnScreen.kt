@@ -4,14 +4,17 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -51,7 +54,7 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
     var logText by remember { mutableStateOf(XrayController.crashLog() + XrayController.readLog()) }
     LaunchedEffect(Unit) { XrayController.installCrashLog(); kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { XrayController.refresh() }; XrayController.detectRoot() }
     val root by XrayController.rootAvailable.collectAsState()
-    var mode by remember { mutableStateOf(XrayController.mode) }
+    val mode = XrayController.mode
     val proxyMode = XrayController.deviceOnly || mode == "proxy" || (mode == "auto" && root != true)
     var addresses by remember { mutableStateOf(XrayController.hotspotAddresses()) }
     val servers = links.map { XrayServer.parse(it) }
@@ -104,15 +107,6 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
         try { XrayController.parsedServer(r.first)?.let { runConnect(it, r.second) } } finally { connecting = false }
     }
     var editing by remember { mutableStateOf<Int?>(null) }
-    var adding by remember { mutableStateOf(false) }
-    if (adding) ServerEditor(
-        XrayServer(protocol = "vless", name = "", host = "", port = 443, id = "", network = "ws", security = "tls"),
-        false, isNew = true, onClose = { adding = false },
-        onSave = { made ->
-            links = (links + made.toLink()).distinct()
-            XrayController.saveLinks(links)
-            adding = false
-        })
     editing?.let { ei -> servers.getOrNull(ei)?.let { cur ->
         ServerEditor(cur, running && ei == selected, onClose = { editing = null }, onSave = { updated ->
             links = links.mapIndexed { j, l -> if (j == ei) updated.toLink() else l }
@@ -121,45 +115,46 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
         })
     } }
 
-    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item {
-            OutlinedTextField(
-                value = text, onValueChange = { text = it; error = null },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Paste vless:// or vmess:// link") },
-                isError = error != null, supportingText = error?.let { { Text(it) } },
-                minLines = 2, maxLines = 5,
-            )
-        }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = {
-                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    text = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString() ?: ""
-                }) { Text("Paste") }
-                OutlinedButton(onClick = { adding = true }) { Text("Enter by hand") }
-                Button(onClick = {
-                    val found = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
-                    val valid = found.filter { XrayServer.parse(it) != null }
-                    if (valid.isEmpty()) error = "No valid vless:// or vmess:// link found" else {
-                        links = (links + valid).distinct()
-                        XrayController.saveLinks(links)
-                        text = ""
-                    }
-                }) { Text("Add") }
+    var showLog by remember { mutableStateOf(false) }
+    if (showLog) AlertDialog(
+        onDismissRequest = { showLog = false },
+        title = { Text("Error log") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(logText.ifBlank { "No errors" }, style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = { TextButton(onClick = { showLog = false }) { Text("Close") } },
+    )
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = CircleShape) {
+            Row(
+                Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text("\u25CF", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+                Text(
+                    if (running) "VPN is on" else "VPN is off",
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
             }
         }
-        item {
-            Card(Modifier.fillMaxWidth()) {
+        Card(Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(if (running) "VPN is on" else "VPN is off", style = MaterialTheme.typography.titleMedium)
-                        Text(status, style = MaterialTheme.typography.bodySmall)
-                        if (phoneStatus.isNotEmpty()) Text(phoneStatus, style = MaterialTheme.typography.bodySmall)
-                        Text(if (XrayController.deviceOnly) "This device only: only this phone or tablet uses the VPN. Nothing is shared with other devices."
-                        else if (proxyMode) "Proxy mode (no root): devices on your hotspot set the proxy below in their Wi-Fi settings. Only apps that follow the Wi-Fi proxy are covered (browsers do, many apps and games do not)."
-                        else "Transparent mode (root): hotspot TCP, DNS and UDP go through the server with no settings on the other device. UDP needs kernel TPROXY support.",
-                            style = MaterialTheme.typography.bodySmall)
+                        Text(if (running) "Connected" else "Not connected", style = MaterialTheme.typography.titleMedium)
+                        Text("TCP, DNS and UDP", style = MaterialTheme.typography.bodySmall)
+                        Text(when {
+                            XrayController.deviceOnly -> "This device only"
+                            XrayController.phoneVpn -> "This device and other devices"
+                            else -> "Other devices only"
+                        }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (phoneStatus.isNotEmpty()) Text(phoneStatus, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Button(enabled = !connecting && (running || servers.getOrNull(selected) != null), onClick = {
                         scope.launch {
@@ -200,28 +195,81 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
                         }
                     }) { Text(if (running) "Disconnect" else "Connect") }
                 }
-            }
         }
-        item {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Mode", style = MaterialTheme.typography.titleSmall)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("auto" to "Auto", "transparent" to "Root", "proxy" to "Proxy").forEach { (key, label) ->
-                            FilterChip(selected = mode == key, enabled = !running, onClick = {
-                                mode = key; XrayController.mode = key
-                            }, label = { Text(label) })
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Servers", style = MaterialTheme.typography.titleSmall)
+                if (links.isEmpty()) Text("No servers yet. Paste a link below.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                links.forEachIndexed { i, link ->
+                    val s = servers[i]
+                    Row(
+                        Modifier.fillMaxWidth().clickable { selected = i; XrayController.selected = i },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = i == selected, onClick = { selected = i; XrayController.selected = i })
+                        Column(Modifier.weight(1f)) {
+                            Text(s?.name ?: "Invalid link", style = MaterialTheme.typography.bodyLarge,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (s != null) Text("${s.protocol} ${s.network}/${s.security} ${s.host}:${s.port}",
+                                style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
+                        TextButton(onClick = { editing = i }, enabled = s != null) { Text("Edit") }
+                        TextButton(onClick = {
+                            links = links.filterIndexed { j, _ -> j != i }
+                            XrayController.saveLinks(links)
+                            if (i < selected) selected -= 1
+                            if (selected >= links.size) selected = 0
+                            XrayController.selected = selected
+                        }) { Text("Remove") }
                     }
-                    Text(when (root) {
-                        null -> "Checking for root..."
-                        true -> "Root found. Auto uses transparent mode."
-                        false -> "No root found. Auto uses proxy mode."
-                    }, style = MaterialTheme.typography.bodySmall)
                 }
+                Text("Add server", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(
+                    value = text, onValueChange = { text = it; error = null },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("Paste vless:// or vmess:// link") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    isError = error != null, supportingText = error?.let { { Text(it) } },
+                    trailingIcon = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    text = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString() ?: ""
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 1.dp, minHeight = 1.dp)
+                                    .height(32.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp),
+                            ) { Text("Paste") }
+                            Button(
+                                onClick = {
+                                    val found = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+                                    val valid = found.filter { XrayServer.parse(it) != null }
+                                    if (valid.isEmpty()) error = "No valid vless:// or vmess:// link found" else {
+                                        links = (links + valid).distinct()
+                                        XrayController.saveLinks(links)
+                                        text = ""
+                                    }
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 1.dp, minHeight = 1.dp)
+                                    .height(32.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp),
+                            ) { Text("Add") }
+                            Spacer(Modifier.width(4.dp))
+                        }
+                    },
+                )
             }
         }
-        if (proxyMode) item {
+        if (proxyMode) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Proxy address for other devices", style = MaterialTheme.typography.titleSmall)
@@ -244,39 +292,26 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
                 }
             }
         }
-        if (logText.isNotBlank() && developerOptionsOn(context)) item {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp)) {
-                    Text("Error log (ids and links are hidden)", style = MaterialTheme.typography.titleSmall)
-                    Text(logText.takeLast(1500), style = MaterialTheme.typography.bodySmall)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = {
-                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            cm.setPrimaryClip(android.content.ClipData.newPlainText("Routify log", logText))
-                        }) { Text("Copy") }
-                        TextButton(onClick = { XrayController.clearLog(); logText = "" }) { Text("Clear") }
+        val logLines = logText.lines().filter { it.isNotBlank() }
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Error log", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                    if (logLines.isNotEmpty()) TextButton(onClick = { showLog = true }) {
+                        Text("Show all ${logLines.size}")
                     }
                 }
-            }
-        }
-        itemsIndexed(links) { i, link ->
-            val s = servers[i]
-            Card(Modifier.fillMaxWidth().clickable { selected = i; XrayController.selected = i }) {
-                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = i == selected, onClick = { selected = i; XrayController.selected = i })
-                    Column(Modifier.weight(1f)) {
-                        Text(s?.name ?: "Invalid link", style = MaterialTheme.typography.bodyLarge)
-                        if (s != null) Text("${s.protocol} ${s.network}/${s.security} ${s.host}:${s.port}",
-                            style = MaterialTheme.typography.bodySmall)
-                    }
-                    TextButton(onClick = { editing = i }, enabled = s != null) { Text("Edit") }
+                if (logLines.isEmpty()) Text("No errors", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else logLines.takeLast(7).forEach {
+                    Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = {
-                        links = links.filterIndexed { j, _ -> j != i }
-                        XrayController.saveLinks(links)
-                        if (i < selected) selected -= 1
-                        if (selected >= links.size) selected = 0
-                        XrayController.selected = selected
-                    }) { Text("Remove") }
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("Routify log", logText))
+                    }) { Text("Copy") }
+                    TextButton(onClick = { XrayController.clearLog(); logText = "" }) { Text("Clear") }
                 }
             }
         }

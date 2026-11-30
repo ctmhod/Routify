@@ -121,7 +121,6 @@ fun ClientLimitsDialog(mac: String, deviceName: String, onDismiss: () -> Unit) {
     var rule by remember { mutableStateOf(current.rule ?: defaults.rule) }
     var action by remember { mutableStateOf(current.action ?: defaults.action) }
     var throttle by remember { mutableStateOf((current.throttle ?: DEFAULT_THROTTLE_KB).toString()) }
-    var useVpn by remember { mutableStateOf(mac.lowercase() !in be.mygod.vpnhotspot.xray.XrayController.directMacs()) }
     var used by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(mac) {
         used = try {
@@ -180,13 +179,6 @@ fun ClientLimitsDialog(mac: String, deviceName: String, onDismiss: () -> Unit) {
                     NumberField("Slow down to (kB/s)", throttle, { throttle = it }, "32", Modifier.fillMaxWidth(),
                         centered = true)
                 }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text("Send this device through the VPN (applies next time you connect)", modifier = Modifier.weight(1f))
-                    androidx.compose.material3.Switch(checked = useVpn, onCheckedChange = { useVpn = it })
-                }
                 Text(
                     used?.let { "Used in this period: ${Formatter.formatFileSize(context, it)}" }
                         ?: "Usage counting starts once a quota is set.",
@@ -214,7 +206,6 @@ fun ClientLimitsDialog(mac: String, deviceName: String, onDismiss: () -> Unit) {
                         throttle.toLongOrNull()?.takeIf { it > 0 } ?: DEFAULT_THROTTLE_KB
                     } else null,
                 ))
-                be.mygod.vpnhotspot.xray.XrayController.setDirect(mac, !useVpn)
                 LimitsEnforcer.ensureRunning()
                 LimitsEnforcer.requestUpdate()
                 onDismiss()

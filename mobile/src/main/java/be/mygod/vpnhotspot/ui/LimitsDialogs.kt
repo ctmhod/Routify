@@ -102,8 +102,8 @@ private fun NumberField(label: String, value: String, onChange: (String) -> Unit
 private fun <T : Any> SegmentedChoices(
     options: List<Pair<T, String>>,
     selected: T,
-    onSelect: (T) -> Unit,
     smallLabels: Boolean = false,
+    onSelect: (T) -> Unit,
 ) {
     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
         options.forEachIndexed { index, (value, label) ->

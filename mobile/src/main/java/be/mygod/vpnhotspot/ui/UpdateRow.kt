@@ -391,7 +391,7 @@ fun UpdateRow() {
         AlertDialog(
             // Closing the dialog never cancels a download. Use the Cancel button for that.
             onDismissRequest = { UpdateController.open.value = false },
-            title = { Text("Check updates") },
+            title = { Text(if (s is UpdateState.Ready && !AppUpdater.canInstall(context)) "Allow installation" else "Check updates") },
             text = {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     when (val st = s) {
@@ -409,8 +409,7 @@ fun UpdateRow() {
                         is UpdateState.Ready -> if (AppUpdater.canInstall(context)) {
                             Text("Ready to install")
                         } else {
-                            Text("Android needs your OK before Routify can install updates. Open the settings, " +
-                                "allow installs from Routify and come back. The installer opens by itself.")
+                            Text("To install the update, allow Routify to install other apps. Open Settings?")
                         }
                         is UpdateState.Failed -> Text(st.message)
                     }
@@ -421,7 +420,7 @@ fun UpdateRow() {
                     is UpdateState.Available -> TextButton(onClick = { UpdateController.download(context, st.release) }) { Text("Download") }
                     is UpdateState.Ready -> Column {
                         if (!AppUpdater.canInstall(context)) {
-                            TextButton(onClick = { UpdateController.openPermissionSettings(context) }) { Text("Open settings") }
+                            TextButton(onClick = { UpdateController.openPermissionSettings(context) }) { Text("Open Settings") }
                         } else {
                             TextButton(onClick = { UpdateController.tryInstall(context, st.file, st.tag) }) { Text("Install") }
                         }
@@ -433,7 +432,9 @@ fun UpdateRow() {
             dismissButton = {
                 if (s is UpdateState.Downloading) {
                     TextButton(onClick = { UpdateController.cancel(context) }) { Text("Cancel") }
-                } else TextButton(onClick = { UpdateController.open.value = false }) { Text("Close") }
+                } else TextButton(onClick = { UpdateController.open.value = false }) {
+                    Text(if (s is UpdateState.Ready && !AppUpdater.canInstall(context)) "Cancel" else "Close")
+                }
             },
         )
     }

@@ -397,6 +397,9 @@ row("routify_theme") { ThemeRow() }
                         onClick = { if (!inspectionMode) context.launchUrl("https://t.me/ctmhod") },
                     )
                 }
+                if (!inspectionMode && developerOptionsOn(context)) {
+                    row("dev_error_log") { ErrorLogRow() }
+                }
             }
         }
     }

@@ -173,7 +173,7 @@ jobs:
 
           New in this version:
           - Settings, Hotspot sharing: removed "Upstream network interface" and "Fallback upstream interface". Hotspot sharing is now automatic. Hotspot devices use the VPN when Connect is on, and your normal internet when the VPN is off.
-          - If the VPN server stops working while Connect is on, "If the server stops working" in the VPN settings decides: use the normal connection or block until it works.
+          - If the VPN server stops working while Connect is on, "If the server stops working" in the VPN settings decides, for hotspot devices and for this device too: use the normal connection or block until it works. With the normal connection, this device leaves the VPN after about a minute of no answer and joins again when the server answers.
           - Old values saved in those two settings are ignored.
           - Everything else is the same as v0.3.57.
           - Needs Android 10 or newer.

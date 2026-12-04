@@ -691,6 +691,9 @@ object XrayController {
                         seenRestarts = rs
                     }
                     if (tick % 12 == 0 && !blockOnFail) {
+                        try { PhoneVpn.failover() } catch (_: Throwable) { }
+                    }
+                    if (tick % 12 == 0 && !blockOnFail) {
                         val st = try { File(dir, "state").readText().trim() } catch (_: Throwable) { "" }
                         if (st == "waiting" || st == "running") {
                             val bad = PhoneVpn.serverCheck(CHECK_PORT)

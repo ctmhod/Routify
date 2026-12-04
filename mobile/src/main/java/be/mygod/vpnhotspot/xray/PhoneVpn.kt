@@ -18,10 +18,45 @@ object PhoneVpn {
 
     /** Starts the VPN interface. [port] is the local SOCKS port of the Xray engine this phone uses. */
     fun begin(port: Int, allowList: Boolean = false) {
+        lastPort = port; lastAllow = allowList
         app.startService(Intent(app, PhoneVpnService::class.java).putExtra("port", port).putExtra("allow", allowList))
     }
 
+    @Volatile private var lastPort = -1
+    @Volatile private var lastAllow = false
+    @Volatile private var offForFailure = false
+    private var failCount = 0
+
+    /**
+     * "If the server stops working" for this device. With "Use the normal connection", this device leaves the VPN
+     * when the server stops answering and joins it again when it answers. With "Block until it works" the tunnel stays up
+     * and traffic waits (the caller does not call this). Runs on the watcher thread.
+     */
+    fun failover() {
+        val port = lastPort
+        if (port < 0) return
+        val up = PhoneVpnService.instance?.isUp() == true
+        if (!up && !offForFailure) return
+        val bad = serverCheck(port)
+        if (offForFailure) {
+            if (bad.isEmpty()) {
+                offForFailure = false; failCount = 0
+                XrayController.appendLog("Server answers again: this device is back on the VPN")
+                begin(port, lastAllow)
+            }
+        } else {
+            failCount = if (bad.isEmpty()) 0 else failCount + 1
+            if (failCount >= 2) {
+                offForFailure = true; failCount = 0
+                XrayController.appendLog("Server stopped answering: $bad. This device uses the normal connection again.")
+                try { PhoneVpnService.instance?.shutdown() } catch (_: Throwable) { }
+                _status.value = "Server not answering. This device uses the normal connection until it answers."
+            }
+        }
+    }
+
     fun stop() {
+        lastPort = -1; offForFailure = false; failCount = 0
         try { PhoneVpnService.instance?.shutdown() } catch (_: Throwable) { }
         try { app.stopService(Intent(app, PhoneVpnService::class.java)) } catch (_: Throwable) { }
         _status.value = ""
@@ -166,6 +201,8 @@ class PhoneVpnService : VpnService() {
         super.onCreate()
         instance = this
     }
+
+    fun isUp() = tun != null
 
     /** Stops the tunnel and removes the VPN interface for sure, even if the helper library is slow to stop. */
     fun shutdown() {

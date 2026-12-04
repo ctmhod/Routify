@@ -102,18 +102,6 @@ fun SettingsScreen(snackbarHostState: SnackbarHostState) {
     val scope = rememberCoroutineScope()
     var offloadEnabled by remember { mutableStateOf(!inspectionMode && TetherOffloadManager.enabled) }
     var offloadChanging by remember { mutableStateOf(false) }
-    val primaryUpstream by if (inspectionMode) {
-        remember { mutableStateOf<Upstream?>(null) }
-    } else Upstreams.primary.collectAsStateWithLifecycle()
-    val fallbackUpstream by if (inspectionMode) {
-        remember { mutableStateOf<Upstream?>(null) }
-    } else Upstreams.fallback.collectAsStateWithLifecycle()
-    val primaryPreference by if (inspectionMode) {
-        remember { mutableStateOf<String?>(null) }
-    } else rememberPreferenceString(Upstreams.KEY_PRIMARY)
-    val fallbackPreference by if (inspectionMode) {
-        remember { mutableStateOf<String?>(null) }
-    } else rememberPreferenceString(Upstreams.KEY_FALLBACK)
     var masqueradeMode by remember {
         mutableStateOf(if (inspectionMode) {
             MasqueradeMode.MASQUERADE_MODE_SIMPLE
@@ -171,44 +159,6 @@ row("routify_vpn_log") { VpnLogRow() }
         }
         item(key = "sec_share") {
             PreferenceGroup(title = "Hotspot sharing") {
-row(R.string.settings_service_upstream) {
-                val fallback = stringResource(R.string.settings_service_upstream_auto)
-                TextPreferenceRow(
-                    icon = R.drawable.ic_route,
-                    title = R.string.settings_service_upstream,
-                    value = primaryPreference.orEmpty(),
-                    summary = upstreamSummary(
-                        fallback = fallback,
-                        preference = primaryPreference,
-                        upstream = primaryUpstream,
-                    ),
-                    description = annotatedStringResource(R.string.settings_service_upstream_help),
-                    placeholder = fallback,
-                    onValueChange = {
-                        if (!inspectionMode) app.pref.edit { putString(Upstreams.KEY_PRIMARY, it.ifBlank { null }) }
-                    },
-                )
-            }
-row(R.string.settings_upstream_fallback) {
-                val fallbackLabel = stringResource(R.string.settings_upstream_fallback_auto)
-                TextPreferenceRow(
-                    icon = R.drawable.ic_alt_route,
-                    title = R.string.settings_upstream_fallback,
-                    value = fallbackPreference.orEmpty(),
-                    summary = upstreamSummary(
-                        fallback = fallbackLabel,
-                        preference = fallbackPreference,
-                        upstream = fallbackUpstream,
-                    ),
-                    description = annotatedStringResource(R.string.settings_upstream_fallback_help),
-                    placeholder = fallbackLabel,
-                    onValueChange = {
-                        if (!inspectionMode) {
-                            app.pref.edit { putString(Upstreams.KEY_FALLBACK, it.ifBlank { null }) }
-                        }
-                    },
-                )
-            }
 row(R.string.settings_service_masquerade) {
                 ListPreferenceRow(
                     icon = R.drawable.ic_nat,
@@ -570,42 +520,6 @@ private fun SwitchPreferenceRow(
 }
 
 @Composable
-private fun upstreamSummary(fallback: String, preference: String?, upstream: Upstream?) = AnnotatedString.fromHtml(
-    stringResource(R.string.settings_upstream_current_summary,
-        Html.escapeHtml(if (preference.isNullOrEmpty()) fallback else preference),
-        mutableMapOf<String, Boolean>().let { interfaces ->
-            for (route in upstream?.properties?.allRoutes ?: emptyList()) {
-                interfaces.compute(route.`interface` ?: continue) { _, internet ->
-                    internet == true || try {
-                        route.matches(UPSTREAM_INTERNET_V4_ADDRESS) || route.matches(UPSTREAM_INTERNET_V6_ADDRESS)
-                    } catch (e: RuntimeException) {
-                        Timber.w(e)
-                        false
-                    }
-                }
-            }
-            if (interfaces.isEmpty()) "\u2205" else buildString {
-                interfaces.entries.forEachIndexed { index, (iface, internet) ->
-                    if (index > 0) append(", ")
-                    val escaped = Html.escapeHtml(iface)
-                    if (internet) append("<b>").append(escaped).append("</b>") else append(escaped)
-                }
-            }
-        }))
-
-@Composable
-private fun rememberPreferenceString(key: String): State<String?> {
-    val pref = app.pref
-    return produceState(initialValue = pref.getString(key, null), key) {
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { sharedPreferences, changed ->
-            if (changed == key) value = sharedPreferences.getString(key, null)
-        }
-        pref.registerOnSharedPreferenceChangeListener(listener)
-        awaitDispose { pref.unregisterOnSharedPreferenceChangeListener(listener) }
-    }
-}
-
-@Composable
 private fun rememberPreferenceBoolean(key: String, defaultValue: Boolean): State<Boolean> {
     val pref = app.pref
     return produceState(initialValue = pref.getBoolean(key, defaultValue), key, defaultValue) {
@@ -631,13 +545,6 @@ private fun SettingsPreview() {
         SettingsScreen(snackbarHostState = remember { SnackbarHostState() })
     }
 }
-
-private val UPSTREAM_INTERNET_V4_ADDRESS = InetAddress.getByAddress(byteArrayOf(8, 8, 8, 8))
-private val UPSTREAM_INTERNET_V6_ADDRESS = InetAddress.getByAddress(byteArrayOf(
-    0x20, 0x01, 0x48, 0x60, 0x48, 0x60, 0, 0,
-    0, 0, 0, 0, 0, 0, 0x88.toByte(), 0x88.toByte(),
-))
-
 
 @Composable
 private fun ThemeRow() {

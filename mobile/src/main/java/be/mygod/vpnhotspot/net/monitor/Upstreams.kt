@@ -32,9 +32,6 @@ import java.util.regex.PatternSyntaxException
 data class Upstream(val network: Network, val properties: LinkProperties)
 
 object Upstreams {
-    const val KEY_PRIMARY = "service.upstream"
-    const val KEY_FALLBACK = "service.upstream.fallback"
-
     private val scope = CoroutineScope(Dispatchers.Default.limitedParallelism(1, "Upstreams") + SupervisorJob())
 
     private val vpnRequest = globalNetworkRequestBuilder().apply {
@@ -95,12 +92,12 @@ object Upstreams {
         )
     }
 
-    val primary: StateFlow<Upstream?> = role(KEY_PRIMARY, vpn)
-    val fallback: StateFlow<Upstream?> = role(KEY_FALLBACK, default)
+    // Hotspot sharing always follows the system VPN first and the default network as fallback.
+    // The old "Upstream network interface" and "Fallback upstream interface" settings were removed in 0.3.58.
+    val primary: StateFlow<Upstream?> = role(vpn)
+    val fallback: StateFlow<Upstream?> = role(default)
 
-    @OptIn(ExperimentalCoroutinesApi::class)
-    private fun role(preferenceKey: String, defaultSource: Flow<Upstream?>) = preferenceFlow(preferenceKey)
-            .flatMapLatest { upstream -> if (upstream.isNullOrEmpty()) defaultSource else iface(upstream) }
+    private fun role(source: Flow<Upstream?>) = source
             .catch { e ->
                 if (e is CancellationException) throw e
                 Timber.w(e)
@@ -165,13 +162,4 @@ object Upstreams {
         }
         awaitClose { if (registered) Services.connectivity.unregisterNetworkCallback(callback) }
     }.buffer(Channel.CONFLATED)
-
-    private fun preferenceFlow(key: String) = callbackFlow {
-        trySend(app.pref.getString(key, null))
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { pref, changed ->
-            if (changed == key) trySend(pref.getString(key, null))
-        }
-        app.pref.registerOnSharedPreferenceChangeListener(listener)
-        awaitClose { app.pref.unregisterOnSharedPreferenceChangeListener(listener) }
-    }
 }

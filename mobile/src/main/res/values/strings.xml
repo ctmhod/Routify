@@ -273,8 +273,6 @@
     <!-- Android translation-index match: packages/apps/Settings/res/values/strings.xml:51 -->
     <string name="settings_service_ipv6_mode_system">System</string>
     <string name="settings_service_ipv6_mode_nat">NAT (Userspace)</string>
-    <string name="settings_service_upstream_help">Main upstream interface regex used to reroute downstream traffic. Routify itself must be allowed to use that VPN to work. Use &lt;tt&gt;none&lt;/tt&gt;, &lt;tt&gt;a^&lt;/tt&gt;, or another invalid regex to suppress tethering through VPN.</string>
-    <string name="settings_upstream_fallback_help">Fallback upstream is used when a VPN leaves some routes on the default network. Use &lt;tt&gt;none&lt;/tt&gt;, &lt;tt&gt;a^&lt;/tt&gt;, or another invalid regex to forbid fallback.</string>
     <string name="settings_service_masquerade_none_summary">Do not rewrite downstream source addresses or ports. This can work better with dummy VPNs such as ad blockers or socksifiers, but should not be used with real VPNs.</string>
     <string name="settings_service_masquerade_simple_summary">Rewrite downstream source addresses and ports in app-owned routing rules.</string>
     <string name="settings_service_masquerade_netd_summary">Ask Android &lt;tt&gt;netd&lt;/tt&gt; to handle masquerade. Android may add platform extras such as &lt;tt&gt;FTP&lt;/tt&gt; handling and tethering counters, but this is a poor fit when hiding tethering activity from the carrier.</string>
@@ -298,11 +296,6 @@
     <string name="settings_service_wifi_lock_none_summary">Use the system default Wi\u2011Fi power behavior to save battery.</string>
     <string name="settings_service_wifi_lock_high_perf_v29_summary">Reduce packet latency for cases such as voice calls after the screen turns off. Requires hardware support. On Android 14 and newer, this deprecated mode is replaced with low latency mode.</string>
     <string name="settings_service_wifi_lock_low_latency_summary">Optimize for latency-sensitive uses such as gaming or virtual reality. May reduce battery life, throughput, Wi\u2011Fi scanning frequency, roaming quality, and location accuracy. Requires hardware support and this app running in the foreground with screen on.</string>
-    <string name="settings_service_upstream">Upstream network interface</string>
-    <string name="settings_service_upstream_auto">Auto detect system VPN</string>
-    <string name="settings_upstream_fallback">Fallback upstream interface</string>
-    <string name="settings_upstream_fallback_auto">Auto detect system default network</string>
-    <string name="settings_upstream_current_summary">%1$s (current: %2$s)</string>
     <string name="settings_service_clean">Clean/reapply routing rules</string>
     <string name="settings_service_clean_summary">Update changed settings to current active services. Can also fix rare
         race conditions</string>

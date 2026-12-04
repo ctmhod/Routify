@@ -1,0 +1,236 @@
+name: QA 0.3.58 no upstream options (throwaway)
+
+on:
+  push:
+    branches: [qa-0358]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "ndk;29.0.14206865"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+
+      - name: Install Android Rust targets
+        run: rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+
+      - name: Build Xray-core (unmodified, MPL 2.0)
+        run: |
+          TAG=v26.11.9
+          git clone --depth 1 --branch $TAG https://github.com/XTLS/Xray-core /tmp/xray
+          cd /tmp/xray
+          for spec in arm64-v8a:arm64: armeabi-v7a:arm:7 x86_64:amd64: x86:386:; do
+            abi=${spec%%:*}; rest=${spec#*:}; arch=${rest%%:*}; arm=${rest#*:}
+            mkdir -p $GITHUB_WORKSPACE/mobile/src/main/jniLibs/$abi
+            CGO_ENABLED=0 GOOS=linux GOARCH=$arch GOARM=$arm go build -trimpath -ldflags "-s -w -buildid=" -o /tmp/xray-$abi ./main
+            cp /tmp/xray-$abi $GITHUB_WORKSPACE/mobile/src/main/jniLibs/$abi/libxray.so
+          done
+          cd $GITHUB_WORKSPACE
+          sed -i 's|^    packaging.resources.excludes += listOf(|    packaging.jniLibs.useLegacyPackaging = true\n    packaging.resources.excludes += listOf(|' mobile/build.gradle.kts
+          grep -n "useLegacyPackaging" mobile/build.gradle.kts
+
+      - name: Build hev-socks5-tunnel (MIT) for all four ABIs
+        run: |
+          mkdir -p /tmp/hevb
+          git clone --recursive https://github.com/heiher/hev-socks5-tunnel /tmp/hevb/jni
+          cd /tmp/hevb/jni && git checkout -q d8a32b2 && git submodule update --init --recursive && cd /tmp/hevb
+          $ANDROID_NDK_HOME/ndk-build NDK_PROJECT_PATH=/tmp/hevb APP_BUILD_SCRIPT=/tmp/hevb/jni/Android.mk NDK_APPLICATION_MK=/tmp/hevb/jni/Application.mk -j4
+          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+            mkdir -p $GITHUB_WORKSPACE/mobile/src/main/jniLibs/$abi
+            cp /tmp/hevb/libs/$abi/libhev-socks5-tunnel.so $GITHUB_WORKSPACE/mobile/src/main/jniLibs/$abi/
+          done
+          ls -l $GITHUB_WORKSPACE/mobile/src/main/jniLibs/*/
+
+      - name: Set up release signing (upgrade test needs matching signatures)
+        env:
+          KS_B64: ${{ secrets.ROUTIFY_KEYSTORE_B64 }}
+        run: |
+          test -n "$KS_B64"
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/routify-release.p12"
+
+      - name: Build release APKs
+        env:
+          ROUTIFY_KEYSTORE_PATH: ${{ runner.temp }}/routify-release.p12
+          ROUTIFY_KEY_PASSWORD: ${{ secrets.ROUTIFY_KEY_PASSWORD }}
+        run: ./gradlew assembleRelease --no-daemon --stacktrace -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
+
+      - name: Pick x86_64 APK
+        run: |
+          ls -l mobile/build/outputs/apk/release/
+          cp mobile/build/outputs/apk/release/*x86_64*.apk /tmp/test-x86_64.apk
+
+      - name: Download previous release for the upgrade test
+        run: |
+          curl -fsSL -o /tmp/old-x86_64.apk https://github.com/ctmhod/Routify/releases/download/v0.3.57/Routify-v0.3.57-x86_64.apk
+          ls -l /tmp/old-x86_64.apk
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Write test script
+        run: |
+          cat > test.py <<'PY_EOF'
+          import subprocess,re,time,os
+          PFX=os.environ.get('PFX','dev')
+          OUT=f'shots-{PFX}'
+          os.makedirs(OUT,exist_ok=True)
+          R=[]
+          def sh(c,t=90):
+              p=subprocess.run(c,shell=True,capture_output=True,text=True,timeout=t); return (p.stdout+p.stderr)
+          def adb(c,t=90): return sh('adb '+c,t)
+          def log(s): R.append(s); print(s,flush=True)
+          def dismiss_anr():
+              for i in range(3):
+                  adb('shell uiautomator dump /sdcard/a.xml'); x=adb('shell cat /sdcard/a.xml')
+                  if "isn't responding" in x or 'isn&apos;t responding' in x:
+                      m=re.search(r'text="Wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',x)
+                      if m:
+                          a=list(map(int,m.groups())); adb(f'shell input tap {(a[0]+a[2])//2} {(a[1]+a[3])//2}'); time.sleep(2)
+                  else: break
+          def shot(n):
+              dismiss_anr()
+              with open(f'{OUT}/{n}.png','wb') as f: f.write(subprocess.run('adb exec-out screencap -p',shell=True,capture_output=True).stdout)
+          import xml.etree.ElementTree as ET
+          def nodes():
+              adb('shell uiautomator dump /sdcard/u.xml'); adb('pull /sdcard/u.xml ui.xml')
+              out=[]
+              for n in ET.parse('ui.xml').iter('node'):
+                  m=re.match(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]',n.get('bounds',''))
+                  if m:
+                      a=list(map(int,m.groups())); out.append((n.get('text',''),n.get('content-desc',''),a))
+              os.remove('ui.xml'); return out
+          def texts(): return [t for t,d,b in nodes() if t]
+          SZ=re.search(r'(\d+)x(\d+)',adb('shell wm size')); W,H=int(SZ.group(1)),int(SZ.group(2))
+          log(f'SCREEN {W}x{H}')
+          def nav(i): adb(f'shell input tap {int(W*(0.125+0.25*i))} {int(H*0.885)}'); time.sleep(3)
+          def tap_text(s):
+              for tt,d,b in nodes():
+                  if tt==s:
+                      adb(f'shell input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(3); return True
+              return False
+          def all_texts(scrolls=14):
+              allt=texts()
+              for i in range(scrolls):
+                  adb(f'shell input swipe {W//2} {int(H*0.72)} {W//2} {int(H*0.35)} 400'); time.sleep(1.5)
+                  allt=allt+[t for t in texts() if t not in allt]
+              return allt
+          def launch():
+              adb('shell am force-stop app.routify')
+              adb('shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n app.routify/be.mygod.vpnhotspot.MainActivity')
+              time.sleep(8)
+          adb('shell settings put global hide_error_dialogs 1')
+          adb('shell settings put global hidden_api_policy_pre_p_apps 1')
+          adb('shell settings put global hidden_api_policy_p_apps 1')
+          adb('logcat -c')
+          if os.environ.get('OLD') and os.path.exists('/tmp/old-x86_64.apk'):
+              log('UPGRADE: old install = '+adb('install -r /tmp/old-x86_64.apk').strip())
+              adb('shell am start -W -n app.routify/be.mygod.vpnhotspot.MainActivity'); time.sleep(8)
+              log('UPGRADE: old version = '+adb('shell dumpsys package app.routify | grep versionName').strip())
+          log(adb('install -r /tmp/test-x86_64.apk').strip())
+          if os.environ.get('OLD'): log('UPGRADE: new version = '+adb('shell dumpsys package app.routify | grep versionName').strip())
+          for p in ['ACCESS_FINE_LOCATION','ACCESS_COARSE_LOCATION','POST_NOTIFICATIONS']:
+              adb('shell pm grant app.routify android.permission.'+p)
+          # --- Settings: Hotspot sharing must not have the two upstream options ---
+          launch(); nav(3); time.sleep(2)
+          allt=all_texts(); shot('settings-hotspot')
+          log('SETTINGS TEXTS: '+' | '.join(allt))
+          log('HOTSPOT SHARING GROUP PRESENT = '+str('Hotspot sharing' in allt))
+          log('UPSTREAM NETWORK INTERFACE GONE = '+str(not any('Upstream network interface' in x for x in allt)))
+          log('FALLBACK UPSTREAM INTERFACE GONE = '+str(not any('Fallback upstream interface' in x for x in allt)))
+          log('NO LEFTOVER Auto detect text = '+str(not any('Auto detect system' in x for x in allt)))
+          for w in ['About','Check updates']:
+              log('STILL HAS '+w+' = '+str(w in allt))
+          launch(); nav(2); time.sleep(2); shot('vpn-tab')
+          log('VPN TAB TEXTS: '+' | '.join(texts()))
+          fatal=sh("adb logcat -d | grep -E 'FATAL EXCEPTION' | head -3").strip()
+          log('CRASH: '+(fatal or 'none'))
+          open(f'{OUT}/logcat.txt','w').write(adb('logcat -d'))
+          open(f'report-{PFX}.txt','w').write('\n'.join(R))
+          if fatal: raise SystemExit('app crashed - see report')
+          bad=[l for l in R if (' GONE = False' in l or 'PRESENT = False' in l)]
+          if bad: raise SystemExit('check failed: '+str(bad))
+          PY_EOF
+          cat > run.sh <<'SH_EOF'
+          python3 test.py
+          SH_EOF
+
+      - name: Run on pixel_5 emulator (Android 11)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          profile: pixel_5
+          disable-animations: true
+          script: PFX=pixel5 bash run.sh
+
+      - name: Run on Nexus 4 small-screen emulator (Android 11)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          profile: Nexus 4
+          disable-animations: true
+          script: PFX=nexus4 bash run.sh
+
+      - name: Run on API 29 emulator (Android 10, upgrade from 0.3.57)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 29
+          arch: x86_64
+          target: google_apis
+          profile: pixel_5
+          disable-animations: true
+          script: OLD=1 PFX=api29 bash run.sh
+
+      - name: Upload test output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-output
+          path: |
+            shots-pixel5
+            shots-nexus4
+            shots-api29
+            report-pixel5.txt
+            report-nexus4.txt
+            report-api29.txt
+          retention-days: 3

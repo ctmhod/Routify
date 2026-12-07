@@ -56,7 +56,7 @@ html[data-theme=light] .icon{box-shadow:0 20px 50px rgba(0,0,0,.2)}
 <h1>Routify</h1>
 <p class="tag" data-i="tag">Turn an old rooted Android into a smart router. Tunnel traffic through any proxy or VPN, with per-device speed and data limits.</p>
 <span class="badge">Latest release</span>
-<a class="btn" id="dl" href="https://github.com/ctmhod/Routify/releases/latest"><span data-i="dl">Download for Android</span><small data-i="full">APK</small></a>
+<a class="btn" id="dl" download href="https://github.com/ctmhod/Routify/releases/download/v0.3.59/Routify-v0.3.59.apk"><span data-i="dl">Download for Android</span><small data-i="full">APK</small></a>
 <div class="links">
 
 <a class="gh" data-i="gh" href="https://github.com/ctmhod/Routify">View on GitHub</a>
@@ -74,7 +74,7 @@ function setLang(l){const t=T[l];document.documentElement.lang=l;document.docume
  lang.textContent=t.btn;document.title=t.title;lang.dataset.l=l;try{localStorage.setItem("l",l)}catch(e){}}
 lang.onclick=()=>setLang(lang.dataset.l=="ar"?"en":"ar");
 fetch("https://api.github.com/repos/ctmhod/Routify/releases/latest").then(r=>r.json()).then(j=>{
- const a=j.assets||[];const u=a.find(x=>/arm64-v8a\.apk$/.test(x.name))||a.find(x=>/\.apk$/.test(x.name));let l;
+ const a=j.assets||[];const u=a.find(x=>/\.apk$/.test(x.name));let l;
  if(u)dl.href=u.browser_download_url;
  if(j.tag_name){tagName=j.tag_name;setLang(lang.dataset.l)}
 }).catch(()=>{});

@@ -128,7 +128,11 @@ check('old "Root shell is not available" toast never shown', seen == 0, f'seen {
 log('SNACKBAR TEXTS: ' + ' | '.join(x for x in texts() if 'root' in x.lower()))
 # Wi-Fi configuration screen: Save button
 nav(0)
-if tap('Wi-Fi hotspot'):
+opened = False
+for t_, d_, xy_ in nodes():
+    if t_ == 'Wi-Fi hotspot':
+        adb(f'shell input tap {int(W*0.70)} {xy_[1]}'); time.sleep(3); opened = True; break
+if opened:
     time.sleep(4); shot('wifi-config-save-button'); log('WIFI CONFIG: ' + ' | '.join(texts()[:12]))
     adb('shell input keyevent 4'); time.sleep(2)
 # proxy mode: xray core must start

@@ -452,4 +452,5 @@
     <!-- Android translation-index match: packages/apps/Settings/res/values/strings.xml:579 -->
     <string name="wifi_save">Save</string>
 
+    <string name="error_no_root">This part needs root. Without root, the VPN tab (proxy mode) and the normal hotspot still work.</string>
 </resources>

@@ -85,15 +85,16 @@ fun ApConfigurationSaveFab(
     val scope = rememberCoroutineScope()
     val save = stringResource(R.string.wifi_save)
     val canSave = state.canSave(context)
+    // Solid colors only: a see-through button lets its shadow and the list behind it show through.
     val containerColor = if (canSave) {
         FloatingActionButtonDefaults.containerColor
     } else {
-        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+        MaterialTheme.colorScheme.surfaceContainerHighest
     }
     val contentColor = if (canSave) {
         contentColorFor(containerColor)
     } else {
-        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+        MaterialTheme.colorScheme.onSurfaceVariant
     }
     ExtendedFloatingActionButton(
         text = { Text(save) },
@@ -127,5 +128,10 @@ fun ApConfigurationSaveFab(
         }).navigationBarsPadding(),
         containerColor = containerColor,
         contentColor = contentColor,
+        elevation = if (canSave) {
+            FloatingActionButtonDefaults.elevation()
+        } else {
+            FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp)
+        },
     )
 }

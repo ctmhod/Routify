@@ -126,7 +126,6 @@ jobs:
               *arm64-v8a*) cp "$f" out/Routify-v0.3.58-arm64-v8a.apk ;;
               *armeabi-v7a*) cp "$f" out/Routify-v0.3.58-armeabi-v7a.apk ;;
               *x86_64*) cp "$f" out/Routify-v0.3.58-x86_64.apk ;;
-              *x86*) cp "$f" out/Routify-v0.3.58-x86.apk ;;
             esac
           done
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
@@ -136,7 +135,7 @@ jobs:
             unzip -l "$f" | grep -c 'libhev-socks5-tunnel' || true
           done
           ls -l out
-          for n in arm64-v8a armeabi-v7a x86 x86_64; do test -f out/Routify-v0.3.58-$n.apk; done
+          for n in arm64-v8a armeabi-v7a x86_64; do test -f out/Routify-v0.3.58-$n.apk; done
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7
@@ -151,7 +150,6 @@ jobs:
         run: |
           A=$(du -h out/Routify-v0.3.58-arm64-v8a.apk | cut -f1)
           V=$(du -h out/Routify-v0.3.58-armeabi-v7a.apk | cut -f1)
-          X=$(du -h out/Routify-v0.3.58-x86.apk | cut -f1)
           Y=$(du -h out/Routify-v0.3.58-x86_64.apk | cut -f1)
           cat > notes.md <<NOTES
           Routify v0.3.58
@@ -160,7 +158,6 @@ jobs:
           - Routify-v0.3.58-arm64-v8a.apk ($A): main option, fits nearly every phone (64-bit ARM).
           - Routify-v0.3.58-armeabi-v7a.apk ($V): older 32-bit ARM phones.
           - Routify-v0.3.58-x86_64.apk ($Y): 64-bit x86 devices and emulators.
-          - Routify-v0.3.58-x86.apk ($X): 32-bit x86 devices and emulators.
 
           New in this version:
           - Settings, Hotspot sharing: removed "Upstream network interface" and "Fallback upstream interface". Hotspot sharing is now automatic. Hotspot devices use the VPN when Connect is on, and your normal internet when the VPN is off.
@@ -180,9 +177,9 @@ jobs:
           Which APK should I install?
           - arm64-v8a: most phones made from about 2017 onward. Start here.
           - armeabi-v7a: older 32-bit phones.
-          - x86 / x86_64: emulators and some tablets.
+          - x86_64: emulators and some tablets.
           NOTES
           sed -i 's/^ *//' notes.md
-          gh release create v0.3.58 out/Routify-v0.3.58-arm64-v8a.apk out/Routify-v0.3.58-armeabi-v7a.apk out/Routify-v0.3.58-x86.apk out/Routify-v0.3.58-x86_64.apk --target main --latest --title "Routify v0.3.58" --notes-file notes.md
+          gh release create v0.3.58 out/Routify-v0.3.58-arm64-v8a.apk out/Routify-v0.3.58-armeabi-v7a.apk out/Routify-v0.3.58-x86_64.apk --target main --latest --title "Routify v0.3.58" --notes-file notes.md
           gh release view v0.3.58 --json assets --jq '.assets[] | [.name, .size] | @tsv'
 

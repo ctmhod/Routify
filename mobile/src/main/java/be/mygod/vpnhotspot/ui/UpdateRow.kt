@@ -74,13 +74,13 @@ object AppUpdater {
     fun currentVersion(context: Context): String =
         context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "0"
 
-    /** Picks the APK that fits this device's CPU, else the universal one. */
+    /** Picks the APK that fits this device's CPU, else the arm64-v8a one. */
     fun pickAsset(assets: List<JSONObject>): JSONObject? {
         val apks = assets.filter { it.optString("name").endsWith(".apk") }
         for (abi in Build.SUPPORTED_ABIS) {
             apks.firstOrNull { it.optString("name").endsWith("-$abi.apk") }?.let { return it }
         }
-        return apks.firstOrNull { it.optString("name").contains("universal") }
+        return apks.firstOrNull { it.optString("name").contains("arm64-v8a") }
     }
 
     /** Returns the latest release, or throws with a message that is fine to show to the user. */

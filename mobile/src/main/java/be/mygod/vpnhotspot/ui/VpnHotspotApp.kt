@@ -594,7 +594,6 @@ private fun DestinationScaffold(
         modifier = modifier,
         topBar = {
             TopAppBar(
-                expandedHeight = 48.dp,
                 title = { Text(stringResource(title)) },
                 navigationIcon = {
                     if (onNavigateUp != null) {

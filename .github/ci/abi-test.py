@@ -168,5 +168,23 @@ link_err = [l for l in lc.split('\n') if re.search(r'UnsatisfiedLinkError|dlopen
 check('no native library load errors in logcat', not link_err, '; '.join(link_err[:3]))
 fatal = [l for l in lc.split('\n') if 'FATAL EXCEPTION' in l]
 check('no crash (FATAL EXCEPTION) in logcat', not fatal, '; '.join(fatal[:2]))
+# no-root note: one toast on the very first launch, then never again (flag survives restarts)
+adb('shell pm clear app.routify'); unroot()
+for k in (1, 2, 3):
+    adb('shell am force-stop app.routify')
+    adb('shell monkey -p app.routify -c android.intent.category.LAUNCHER 1'); time.sleep(4)
+    raw = note = 0
+    for j in range(10):
+        t = texts()
+        if any('Root shell is not available' in x for x in t): raw += 1
+        if any('This part needs root' in x for x in t): note += 1
+        if j == 3: shot(f'norootnote-launch{k}')
+        time.sleep(1)
+    nav(0); time.sleep(5)
+    if any('This part needs root' in x for x in texts()): note += 1
+    shot(f'norootnote-launch{k}-tethering')
+    log(f'LAUNCH {k}: raw root error seen {raw}x, plain note seen {note}x')
+    check(f'launch {k}: raw "Root shell is not available" never shown', raw == 0)
+    if k > 1: check(f'launch {k}: no root note any more', note == 0, f'seen {note}x')
 open(f'report-{PFX}.txt', 'w').write('\n'.join(R))
 if FAIL: raise SystemExit('FAILED: ' + ', '.join(FAIL))

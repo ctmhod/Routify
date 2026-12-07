@@ -7,6 +7,7 @@ import androidx.annotation.MainThread
 import androidx.annotation.StringRes
 import be.mygod.vpnhotspot.App.Companion.app
 import be.mygod.vpnhotspot.R
+import be.mygod.vpnhotspot.util.NoRootNotice
 import be.mygod.vpnhotspot.util.Services
 import be.mygod.vpnhotspot.util.readableMessage
 
@@ -24,13 +25,10 @@ class SmartSnackbar private constructor(
 
         fun make(@StringRes text: Int): SmartSnackbar = make(app.getText(text))
         fun make(text: CharSequence = "") = SmartSnackbar(text)
-        private var noRootShown = false
 
-        /** No root is normal. Say so in plain words, and only once per app start, not on every tap. */
+        /** No root is normal: its note goes through [NoRootNotice] (one toast, once ever). */
         fun make(e: Throwable): SmartSnackbar {
             if (e.stackTraceToString().let { "NoShellException" in it || "Root shell is not available" in it }) {
-                if (noRootShown) return SmartSnackbar("")
-                noRootShown = true
                 return make(R.string.error_no_root)
             }
             return make(e.readableMessage)
@@ -56,6 +54,11 @@ class SmartSnackbar private constructor(
     @MainThread
     private fun showOnMain() {
         if (text.isEmpty()) return
+        if (NoRootNotice.matches(text)) {
+            // Never a snackbar: one toast on first run only.
+            NoRootNotice.once()?.let { Toast.makeText(app, it, Toast.LENGTH_LONG).show() }
+            return
+        }
         if (composeHandler?.invoke(Request(text, actionText, action)) != true) {
             @SuppressLint("ShowToast")
             Toast.makeText(app, text, toastDuration).show()

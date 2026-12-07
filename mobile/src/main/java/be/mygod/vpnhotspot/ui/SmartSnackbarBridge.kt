@@ -15,6 +15,7 @@ import be.mygod.vpnhotspot.widget.SmartSnackbar
 import kotlinx.coroutines.channels.Channel
 
 suspend fun SnackbarHostState.showLongSnackbar(message: String) {
+    if (be.mygod.vpnhotspot.util.NoRootNotice.matches(message)) return
     showSnackbar(message = message, duration = SnackbarDuration.Long)
 }
 

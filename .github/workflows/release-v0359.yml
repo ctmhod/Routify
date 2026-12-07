@@ -247,6 +247,7 @@ jobs:
       - name: Publish v0.3.59
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -e
           S=$(du -h out/Routify-v0.3.59.apk | cut -f1)

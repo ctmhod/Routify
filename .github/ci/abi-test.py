@@ -1,0 +1,151 @@
+import subprocess, re, time, os, json, html
+import xml.etree.ElementTree as ET
+
+PFX = os.environ.get('PFX', 'dev')
+APK = os.environ.get('APK', '/tmp/test.apk')
+EXPECT = os.environ.get('EXPECT_ABI', '')
+OUT = 'shots-' + PFX
+os.makedirs(OUT, exist_ok=True)
+R = []
+FAIL = []
+
+def sh(c, t=120):
+    p = subprocess.run(c, shell=True, capture_output=True, text=True, timeout=t)
+    return p.stdout + p.stderr
+def adb(c, t=120): return sh('adb ' + c, t)
+def log(s):
+    R.append(s); print(s, flush=True)
+def check(name, ok, detail=''):
+    log(('PASS ' if ok else 'FAIL ') + name + (' : ' + detail if detail else ''))
+    if not ok: FAIL.append(name)
+def root():
+    adb('root'); time.sleep(3); adb('wait-for-device')
+def unroot():
+    adb('unroot'); time.sleep(3); adb('wait-for-device')
+def dismiss_anr():
+    for _ in range(3):
+        adb('shell uiautomator dump /sdcard/a.xml'); x = adb('shell cat /sdcard/a.xml')
+        if "isn't responding" in x or 'isn&apos;t responding' in x:
+            m = re.search(r'text="Wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)
+            if m:
+                a = list(map(int, m.groups())); adb(f'shell input tap {(a[0]+a[2])//2} {(a[1]+a[3])//2}'); time.sleep(2)
+        else: break
+def shot(n):
+    dismiss_anr()
+    with open(f'{OUT}/{n}.png', 'wb') as f:
+        f.write(subprocess.run('adb exec-out screencap -p', shell=True, capture_output=True).stdout)
+def nodes():
+    adb('shell uiautomator dump /sdcard/u.xml'); adb(f'pull /sdcard/u.xml {OUT}/ui.xml')
+    out = []
+    try:
+        for n in ET.parse(f'{OUT}/ui.xml').iter('node'):
+            m = re.match(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]', n.get('bounds', ''))
+            if m:
+                a = list(map(int, m.groups()))
+                out.append((n.get('text', ''), n.get('content-desc', ''), ((a[0]+a[2])//2, (a[1]+a[3])//2)))
+        os.remove(f'{OUT}/ui.xml')
+    except Exception:
+        pass
+    return out
+def texts(): return [t for t, d, xy in nodes() if t]
+def tap(l):
+    for t, d, xy in nodes():
+        if t == l or d == l:
+            adb(f'shell input tap {xy[0]} {xy[1]}'); time.sleep(2.5); return True
+    return False
+
+SZ = re.search(r'(\d+)x(\d+)', adb('shell wm size')); W, H = int(SZ.group(1)), int(SZ.group(2))
+def nav(i):
+    adb(f'shell input tap {int(W*(0.125+0.25*i))} {int(H*0.885)}'); time.sleep(3)
+def launch():
+    adb('shell am force-stop app.routify')
+    adb('shell monkey -p app.routify -c android.intent.category.LAUNCHER 1'); time.sleep(9)
+def pids():
+    return adb('shell pidof app.routify').strip()
+def seed(phone, link):
+    adb('shell am force-stop app.routify'); root()
+    adb('shell mkdir -p /data/data/app.routify/shared_prefs')
+    px = ('<?xml version="1.0" encoding="utf-8" standalone="yes" ?><map><string name="log_level">info</string>'
+          '<string name="mode">proxy</string><boolean name="allow_insecure" value="false" />'
+          '<boolean name="phone_vpn" value="%s" /><boolean name="force_allowlist" value="false" />'
+          '<int name="selected" value="0" /><string name="links">%s</string></map>') % (
+          'true' if phone else 'false', html.escape(json.dumps([link]), quote=False))
+    open('p.xml', 'w').write(px)
+    adb('push p.xml /data/data/app.routify/shared_prefs/routify_xray.xml'); os.remove('p.xml')
+    uid = adb('shell stat -c %u /data/data/app.routify').strip()
+    adb(f'shell chown -R {uid}:{uid} /data/data/app.routify/shared_prefs')
+    adb('shell restorecon -R /data/data/app.routify/shared_prefs')
+    adb('shell rm -rf /data/data/app.routify/app_xray')
+    unroot()
+def listening(port):
+    hexp = '%04X' % port
+    t = adb('shell cat /proc/net/tcp /proc/net/tcp6')
+    return bool(re.search(r':' + hexp + r' [0-9A-F:]+ 0A ', t))
+def xray_running():
+    return 'libxray' in adb("shell 'for p in /proc/[0-9]*; do cat $p/cmdline 2>/dev/null | tr \"\\0\" \" \"; echo; done'")
+
+LINK = 'vless://11111111-2222-3333-4444-555555555555@10-0-2-2.sslip.io:10452?type=ws&security=tls&path=%2Fp&host=a.example&sni=a.example&encryption=none#Test'
+
+adb('shell settings put global hide_error_dialogs 1')
+adb('logcat -c')
+log('DEVICE ABIs: ' + adb('shell getprop ro.product.cpu.abilist').strip() + ' | sdk ' + adb('shell getprop ro.build.version.sdk').strip())
+r = adb('install -r ' + APK).strip()
+check('install', 'Success' in r, r)
+if 'Success' not in r:
+    open(f'report-{PFX}.txt', 'w').write('\n'.join(R)); raise SystemExit('install failed')
+for p in ['ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION', 'POST_NOTIFICATIONS']:
+    adb('shell pm grant app.routify android.permission.' + p)
+dp = adb('shell dumpsys package app.routify')
+cpu = re.search(r'primaryCpuAbi=(\S+)', dp); cpu = cpu.group(1) if cpu else '?'
+ver = re.search(r'versionName=(\S+)', dp); ver = ver.group(1) if ver else '?'
+nld = re.search(r'nativeLibraryDir=(\S+)', dp); nld = nld.group(1) if nld else ''
+log(f'installed version {ver}, primaryCpuAbi {cpu}, nativeLibraryDir {nld}')
+if EXPECT: check('primaryCpuAbi is ' + EXPECT, cpu == EXPECT, cpu)
+root()
+ls = adb(f'shell ls -l {nld}')
+log('NATIVE DIR:\n' + ls)
+for lib in ['libxray.so', 'libhev-socks5-tunnel.so', 'libvpnhotspotd.so']:
+    check('extracted ' + lib, lib in ls)
+v = adb(f'shell {nld}/libxray.so version').strip().split('\n')[0]
+check('libxray.so runs on this device', v.startswith('Xray'), v)
+unroot()
+launch()
+check('app starts and stays alive', bool(pids()), pids())
+for i, n in enumerate(['tethering', 'clients', 'vpn', 'settings']):
+    nav(i); time.sleep(2); shot(f'{i}-{n}')
+    log(f'TAB {n}: ' + ' | '.join(texts()[:14]))
+# proxy mode: xray core must start
+seed(False, LINK)
+adb('shell monkey -p app.routify -c android.intent.category.LAUNCHER 1'); time.sleep(9); nav(2); time.sleep(2)
+shot('proxy-before-connect')
+ok = tap('Connect'); log('tapped Connect: ' + str(ok)); time.sleep(14)
+shot('proxy-connected')
+root()
+check('proxy mode: xray core process running', xray_running())
+check('proxy mode: HTTP proxy port 8080 listening', listening(8080))
+check('proxy mode: SOCKS port 1080 listening', listening(1080))
+unroot()
+tap('Disconnect'); time.sleep(3)
+# device VPN mode: loads hev-socks5-tunnel through JNI
+seed(True, LINK)
+adb('logcat -c')
+adb('shell monkey -p app.routify -c android.intent.category.LAUNCHER 1'); time.sleep(9); nav(2); time.sleep(2)
+tap('Connect'); time.sleep(5)
+shot('vpn-consent')
+for lab in ['OK', 'Allow']:
+    if tap(lab): break
+time.sleep(14)
+shot('vpn-connected')
+tun = adb('shell ip addr show tun0').strip()
+log('tun0: ' + tun.replace('\n', ' ')[:200])
+check('device VPN: tun0 interface up (hev tunnel loaded)', 'inet ' in tun)
+root(); check('device VPN: xray core running', xray_running()); unroot()
+tap('Disconnect'); time.sleep(3)
+lc = adb('logcat -d')
+open(f'{OUT}/logcat.txt', 'w').write(lc)
+link_err = [l for l in lc.split('\n') if re.search(r'UnsatisfiedLinkError|dlopen failed|Wrong APK|do not match this device', l)]
+check('no native library load errors in logcat', not link_err, '; '.join(link_err[:3]))
+fatal = [l for l in lc.split('\n') if 'FATAL EXCEPTION' in l]
+check('no crash (FATAL EXCEPTION) in logcat', not fatal, '; '.join(fatal[:2]))
+open(f'report-{PFX}.txt', 'w').write('\n'.join(R))
+if FAIL: raise SystemExit('FAILED: ' + ', '.join(FAIL))

@@ -12,8 +12,8 @@ object DaemonAbi {
     ) {
         val rootAbi = rootAbi(machine, is64Bit) ?: return
         val daemonAbi = daemonAbi(daemonPath) ?: return
-        if (daemonAbi != rootAbi) throw IOException("Wrong APK variant installed. Install the $rootAbi APK instead of ${
-            daemonAbi}.")
+        if (daemonAbi != rootAbi) throw IOException("The installed native files (${daemonAbi}) do not match this device (${
+            rootAbi}). Reinstall Routify from the latest release.")
     }
 
     fun daemonAbi(path: String): String? =

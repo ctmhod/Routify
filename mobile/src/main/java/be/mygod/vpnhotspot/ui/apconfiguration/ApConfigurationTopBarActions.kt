@@ -2,7 +2,14 @@ package be.mygod.vpnhotspot.ui.apconfiguration
 
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -96,14 +103,8 @@ fun ApConfigurationSaveFab(
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
     }
-    ExtendedFloatingActionButton(
-        text = { Text(save) },
-        icon = {
-            Icon(
-                painter = painterResource(R.drawable.ic_save),
-                contentDescription = null,
-            )
-        },
+    // A plain solid button: no shadow, no see-through layers, so nothing can smear behind the label.
+    Button(
         onClick = {
             if (canSave) {
                 val config = state.generateConfig()
@@ -125,13 +126,15 @@ fun ApConfigurationSaveFab(
             Modifier
                 .focusProperties { canFocus = false }
                 .semantics { disabled() }
-        }).navigationBarsPadding(),
-        containerColor = containerColor,
-        contentColor = contentColor,
-        elevation = if (canSave) {
-            FloatingActionButtonDefaults.elevation()
-        } else {
-            FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp)
-        },
-    )
+        }).navigationBarsPadding().height(56.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = containerColor, contentColor = contentColor),
+        elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
+        border = if (canSave) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        contentPadding = PaddingValues(horizontal = 20.dp),
+    ) {
+        Icon(painter = painterResource(R.drawable.ic_save), contentDescription = null)
+        Spacer(Modifier.width(8.dp))
+        Text(save, maxLines = 1, softWrap = false)
+    }
 }

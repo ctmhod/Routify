@@ -39,13 +39,7 @@ By default Routify checks the server's TLS certificate. If you run your own serv
 
 ## Download
 
-Get the latest APK from the [releases page](../../releases). Each release has three files, one per processor type:
-
-- `Routify-vX.Y.Z-arm64-v8a.apk`: the main download, for nearly every phone made from about 2017 onward. If you are not sure, take this one.
-- `Routify-vX.Y.Z-armeabi-v7a.apk`: older 32-bit ARM phones.
-- `Routify-vX.Y.Z-x86_64.apk`: 64-bit x86 devices and emulators.
-
-There is no universal APK and no 32-bit x86 build any more. Releases are signed with a permanent key, so later versions install over earlier ones.
+Get the latest APK from the [releases page](../../releases): `Routify-vX.Y.Z.apk`. It is one file that works on every device (64-bit ARM, 32-bit ARM and 64-bit x86). Releases are signed with a permanent key, so later versions install over earlier ones.
 
 ## Credits and license
 

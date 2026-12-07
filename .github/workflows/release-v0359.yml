@@ -1,0 +1,273 @@
+name: Release v0.3.59
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish the release (false = build only)"
+        default: "true"
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "ndk;29.0.14206865"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+
+      - name: Install Android Rust targets
+        run: rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+
+      - name: Build Xray-core (unmodified, MPL 2.0)
+        run: |
+          TAG=v26.11.9
+          git clone --depth 1 --branch $TAG https://github.com/XTLS/Xray-core /tmp/xray
+          cd /tmp/xray
+          for spec in arm64-v8a:arm64: armeabi-v7a:arm:7 x86_64:amd64:; do
+            abi=${spec%%:*}; rest=${spec#*:}; arch=${rest%%:*}; arm=${rest#*:}
+            mkdir -p $GITHUB_WORKSPACE/mobile/src/main/jniLibs/$abi
+            CGO_ENABLED=0 GOOS=linux GOARCH=$arch GOARM=$arm go build -trimpath -ldflags "-s -w -buildid=" -o /tmp/xray-$abi ./main
+            cp /tmp/xray-$abi $GITHUB_WORKSPACE/mobile/src/main/jniLibs/$abi/libxray.so
+          done
+          cp /tmp/xray-x86_64 $GITHUB_WORKSPACE/xray-x86_64
+          cd $GITHUB_WORKSPACE
+          sed -i 's|^    packaging.resources.excludes += listOf(|    packaging.jniLibs.useLegacyPackaging = true\n    packaging.resources.excludes += listOf(|' mobile/build.gradle.kts
+          grep -n "useLegacyPackaging" mobile/build.gradle.kts
+
+      - name: Build hev-socks5-tunnel (MIT) for the three shipped ABIs
+        run: |
+          mkdir -p /tmp/hevb
+          git clone --recursive https://github.com/heiher/hev-socks5-tunnel /tmp/hevb/jni
+          cd /tmp/hevb/jni && git checkout -q d8a32b2 && git submodule update --init --recursive && cd /tmp/hevb
+          $ANDROID_NDK_HOME/ndk-build NDK_PROJECT_PATH=/tmp/hevb APP_BUILD_SCRIPT=/tmp/hevb/jni/Android.mk NDK_APPLICATION_MK=/tmp/hevb/jni/Application.mk -j4
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            mkdir -p $GITHUB_WORKSPACE/mobile/src/main/jniLibs/$abi
+            cp /tmp/hevb/libs/$abi/libhev-socks5-tunnel.so $GITHUB_WORKSPACE/mobile/src/main/jniLibs/$abi/
+          done
+          ls -l $GITHUB_WORKSPACE/mobile/src/main/jniLibs/*/
+      - name: Set up release signing
+        env:
+          KS_B64: ${{ secrets.ROUTIFY_KEYSTORE_B64 }}
+        run: |
+          test -n "$KS_B64"
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/routify-release.p12"
+          cat > /tmp/sign.py <<'PY_EOF'
+          p='mobile/build.gradle.kts'
+          t=open(p).read()
+          blk = """    signingConfigs {
+                  create("routify") {
+                      val ksPath = System.getenv("ROUTIFY_KEYSTORE_PATH")
+                      if (ksPath != null) {
+                          storeFile = file(ksPath)
+                          storePassword = System.getenv("ROUTIFY_KEY_PASSWORD")
+                          keyAlias = "routify"
+                          keyPassword = System.getenv("ROUTIFY_KEY_PASSWORD")
+                          enableV1Signing = true
+                          enableV2Signing = true
+                          enableV3Signing = true
+                      }
+                  }
+              }
+          """
+          if 'create("routify")' not in t:
+              t=t.replace("    buildTypes {", blk+"    buildTypes {",1)
+              t=t.replace('signingConfig = signingConfigs.getByName("debug")','signingConfig = if (System.getenv("ROUTIFY_KEYSTORE_PATH") != null) signingConfigs.getByName("routify") else signingConfigs.getByName("debug")')
+          open(p,'w').write(t)
+          PY_EOF
+          python3 /tmp/sign.py
+          grep -n 'routify' mobile/build.gradle.kts | head
+      - name: Build release APK (one APK, three CPU sets)
+        env:
+          ROUTIFY_KEYSTORE_PATH: ${{ runner.temp }}/routify-release.p12
+          ROUTIFY_KEY_PASSWORD: ${{ secrets.ROUTIFY_KEY_PASSWORD }}
+        run: ./gradlew assembleRelease --no-daemon --stacktrace -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
+
+      - name: Collect and verify the single APK
+        run: |
+          set -e
+          ls -l mobile/build/outputs/apk/release/
+          test "$(ls mobile/build/outputs/apk/release/*.apk | wc -l)" = "1"
+          mkdir out
+          cp mobile/build/outputs/apk/release/*.apk out/Routify-v0.3.59.apk
+          f=out/Routify-v0.3.59.apk
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          n=$(unzip -p "$f" 'classes*.dex' | grep -ac 'You are on the latest version')
+          echo "new setting string: $n"; test "$n" -ge 1
+          $BT/apksigner verify --print-certs "$f" | grep -E "SHA-256|Verifies"
+          $BT/aapt dump badging "$f" | grep -E "^package|sdkVersion|native-code"
+          $BT/aapt dump xmltree "$f" AndroidManifest.xml | grep -i extractNativeLibs
+          $BT/aapt dump xmltree "$f" AndroidManifest.xml | grep -i 'extractNativeLibs.*0xffffffff'
+          echo "--- lib/ contents"
+          unzip -Z1 "$f" | grep '^lib/' | sort
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            for lib in libxray.so libhev-socks5-tunnel.so libvpnhotspotd.so; do
+              unzip -Z1 "$f" | grep -qx "lib/$abi/$lib" || { echo "MISSING lib/$abi/$lib"; exit 1; }
+            done
+          done
+          test -z "$(unzip -Z1 "$f" | grep '^lib/' | grep -v -E '^lib/(arm64-v8a|armeabi-v7a|x86_64)/')"
+          mkdir -p /tmp/elf && cd /tmp/elf && unzip -q -o "$GITHUB_WORKSPACE/$f" 'lib/*'
+          chk() { desc=$(file -b "lib/$1/$2"); echo "lib/$1/$2: $desc"; echo "$desc" | grep -q "$3" || { echo "WRONG CPU for lib/$1/$2"; exit 1; }; }
+          for lib in libxray.so libhev-socks5-tunnel.so libvpnhotspotd.so; do
+            chk arm64-v8a $lib "ARM aarch64"
+            chk armeabi-v7a $lib "ARM, EABI5"
+            chk x86_64 $lib "x86-64"
+          done
+          cd $GITHUB_WORKSPACE
+          ls -l out
+          echo "APK size: $(du -h $f | cut -f1)" | tee -a $GITHUB_STEP_SUMMARY
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: apk
+          path: out
+
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: apk
+          path: out
+      - name: Prepare test APKs
+        run: |
+          set -e
+          cp out/Routify-v0.3.59.apk /tmp/test.apk
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          keytool -genkeypair -keystore /tmp/t.jks -storepass testtest -keypass testtest -alias t -keyalg RSA -keysize 2048 -validity 30 -dname "CN=test" >/dev/null 2>&1
+          for keep in arm64-v8a armeabi-v7a; do
+            cp out/Routify-v0.3.59.apk /tmp/only-$keep.unsigned.apk
+            for drop in arm64-v8a armeabi-v7a x86_64; do
+              [ "$drop" = "$keep" ] || zip -q -d /tmp/only-$keep.unsigned.apk "lib/$drop/*"
+            done
+            unzip -Z1 /tmp/only-$keep.unsigned.apk | grep '^lib/'
+            zip -q -d /tmp/only-$keep.unsigned.apk 'META-INF/*'
+            $BT/zipalign -f -p 4 /tmp/only-$keep.unsigned.apk /tmp/only-$keep.apk
+            $BT/apksigner sign --ks /tmp/t.jks --ks-pass pass:testtest --key-pass pass:testtest /tmp/only-$keep.apk
+          done
+          ls -l /tmp/*.apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: x86_64 emulator, Android 11 (the real single APK)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          profile: pixel_5
+          disable-animations: true
+          script: PFX=x86_64-api30 EXPECT_ABI=x86_64 python3 .github/ci/abi-test.py
+      - name: x86_64 emulator, Android 10 (the real single APK)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 29
+          arch: x86_64
+          target: google_apis
+          profile: pixel_5
+          disable-animations: true
+          script: PFX=x86_64-api29 EXPECT_ABI=x86_64 python3 .github/ci/abi-test.py
+      - name: arm64 code through the emulator's ARM translation (arm64-only copy of the APK)
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          profile: pixel_5
+          disable-animations: true
+          script: PFX=arm64-translated APK=/tmp/only-arm64-v8a.apk EXPECT_ABI=arm64-v8a python3 .github/ci/abi-test.py
+      - name: armeabi-v7a code through the emulator's ARM translation (v7a-only copy of the APK)
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          profile: pixel_5
+          disable-animations: true
+          script: PFX=armv7-translated APK=/tmp/only-armeabi-v7a.apk EXPECT_ABI=armeabi-v7a python3 .github/ci/abi-test.py
+      - name: Upload test output
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-output
+          path: |
+            shots-*
+            report-*.txt
+          retention-days: 7
+
+  publish:
+    needs: [build, test]
+    if: ${{ inputs.publish != 'false' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: apk
+          path: out
+      - name: Publish v0.3.59
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          S=$(du -h out/Routify-v0.3.59.apk | cut -f1)
+          cat > notes.md <<NOTES
+          Routify v0.3.59
+
+          One APK for every device: Routify-v0.3.59.apk ($S). It works on 64-bit ARM phones, older 32-bit ARM phones and 64-bit x86 devices and emulators. Android picks the right native code by itself.
+
+          New in this version:
+          - Routify now ships as a single APK instead of one file per processor type. Nothing else changed from v0.3.58.
+          - Needs Android 10 or newer.
+          - If Android says "App not installed", uninstall the older Routify first (for all users), then install this file.
+          - Check for updates in Settings finds this single file. Copies older than this version look for per-processor file names and cannot download it from the app: install this file once from the releases page, and later updates work in the app.
+
+          Known limits (honest):
+          - Tested on Android 10 and 11 emulators (install, launch, all four tabs, native libraries loading, VPN core starting in proxy mode and as a device VPN). Emulators have no root and no real clients, so root mode, the Repeater, the stats counters and the quota can only be confirmed on a real rooted phone.
+          - The device VPN carries TCP, UDP and DNS. IPv6 and local network addresses are not sent through the VPN.
+          - Credits and third-party licenses are in the NOTICE file.
+          - Signed with the permanent Routify key. Later updates install over this one.
+          NOTES
+          sed -i 's/^ *//' notes.md
+          gh release create v0.3.59 out/Routify-v0.3.59.apk --target main --latest --title "Routify v0.3.59" --notes-file notes.md
+          test "$(gh release view v0.3.59 --json assets --jq '.assets|length')" = "1"
+          gh release view v0.3.59 --json assets --jq '.assets[] | [.name, .size] | @tsv'

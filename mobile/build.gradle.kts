@@ -102,7 +102,6 @@ abstract class BuildDaemonNativeLibsTask : DefaultTask() {
         val targets = listOf(
             "arm64-v8a" to "aarch64-linux-android",
             "armeabi-v7a" to "armv7-linux-androideabi",
-            "x86" to "i686-linux-android",
             "x86_64" to "x86_64-linux-android",
         )
         for ((abi, target) in targets) {
@@ -228,17 +227,14 @@ android {
         applicationId = "app.routify"
         minSdk = 29
         targetSdk = 37
-        versionCode = 35800
-        versionName = "0.3.58"
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-    }
-    splits {
-        abi {
-            isEnable = true
-            reset()
-            include("arm64-v8a", "armeabi-v7a", "x86_64")
-            isUniversalApk = false
+        versionCode = 35900
+        versionName = "0.3.59"
+        // One APK for every device: no ABI splits. It carries the native code for exactly
+        // three CPU types (no 32-bit x86).
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         }
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures {
         buildConfig = true

@@ -145,7 +145,7 @@ sealed class TetheringTileService : NetlinkNeighbourMonitoringTileService() {
         } catch (e: Exception) {
             TetheringManagerCompat.reportException(e)
             dismiss()
-            Toast.makeText(this@TetheringTileService, e.readableMessage, Toast.LENGTH_LONG).show()
+            be.mygod.vpnhotspot.util.NoRootNotice.toast(this@TetheringTileService, e.readableMessage)
         }
     }.run { }
     protected fun launchStart(type: Int) = launchTile("onTetheringFailed") {

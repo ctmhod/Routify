@@ -707,7 +707,7 @@ private suspend fun runTethering(
         e.errorCode?.let { showTetherError(context, snackbarHostState, tetherType, it) }
     } catch (e: Exception) {
         TetheringManagerCompat.reportException(e)
-        Toast.makeText(context, e.readableMessage, Toast.LENGTH_LONG).show()
+        be.mygod.vpnhotspot.util.NoRootNotice.toast(context, e.readableMessage)
         ManageBar.start(context::startActivity)
     }
 }

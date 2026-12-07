@@ -1,4 +1,4 @@
-name: Release v0.3.59
+name: Release v0.3.60
 
 on:
   workflow_dispatch:
@@ -121,8 +121,8 @@ jobs:
           ls -l mobile/build/outputs/apk/release/
           test "$(ls mobile/build/outputs/apk/release/*.apk | wc -l)" = "1"
           mkdir out
-          cp mobile/build/outputs/apk/release/*.apk out/Routify-v0.3.59.apk
-          f=out/Routify-v0.3.59.apk
+          cp mobile/build/outputs/apk/release/*.apk out/Routify-v0.3.60.apk
+          f=out/Routify-v0.3.60.apk
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
           n=$(unzip -p "$f" 'classes*.dex' | grep -ac 'You are on the latest version')
           echo "new setting string: $n"; test "$n" -ge 1
@@ -168,11 +168,11 @@ jobs:
       - name: Prepare test APKs
         run: |
           set -e
-          cp out/Routify-v0.3.59.apk /tmp/test.apk
+          cp out/Routify-v0.3.60.apk /tmp/test.apk
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
           keytool -genkeypair -keystore /tmp/t.jks -storepass testtest -keypass testtest -alias t -keyalg RSA -keysize 2048 -validity 30 -dname "CN=test" >/dev/null 2>&1
           for keep in arm64-v8a armeabi-v7a; do
-            cp out/Routify-v0.3.59.apk /tmp/only-$keep.unsigned.apk
+            cp out/Routify-v0.3.60.apk /tmp/only-$keep.unsigned.apk
             for drop in arm64-v8a armeabi-v7a x86_64; do
               [ "$drop" = "$keep" ] || zip -q -d /tmp/only-$keep.unsigned.apk "lib/$drop/*"
             done
@@ -244,31 +244,31 @@ jobs:
         with:
           name: apk
           path: out
-      - name: Publish v0.3.59
+      - name: Publish v0.3.60
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           set -e
-          S=$(du -h out/Routify-v0.3.59.apk | cut -f1)
+          S=$(du -h out/Routify-v0.3.60.apk | cut -f1)
           cat > notes.md <<NOTES
-          Routify v0.3.59
+          Routify v0.3.60
 
-          One APK for every device: Routify-v0.3.59.apk ($S). It works on 64-bit ARM phones, older 32-bit ARM phones and 64-bit x86 devices and emulators. Android picks the right native code by itself.
+          One APK for every device: Routify-v0.3.60.apk ($S). It works on 64-bit ARM phones, older 32-bit ARM phones and 64-bit x86 devices and emulators. Android picks the right native code by itself.
 
           New in this version:
-          - Routify now ships as a single APK instead of one file per processor type. Nothing else changed from v0.3.58.
+          - The title bar on every screen is shorter (48 dp instead of 64 dp), so there is less empty space above the content. Nothing else changed from v0.3.59.
           - Needs Android 10 or newer.
           - If Android says "App not installed", uninstall the older Routify first (for all users), then install this file.
-          - Check for updates in Settings finds this single file. Copies older than this version look for per-processor file names and cannot download it from the app: install this file once from the releases page, and later updates work in the app.
+          - Check for updates in Settings finds the single file. Copies older than v0.3.59 cannot download it from the app: install this file once from the releases page.
 
           Known limits (honest):
-          - Tested on Android 10 and 11 emulators (install, launch, all four tabs, native libraries loading, VPN core starting in proxy mode and as a device VPN). Emulators have no root and no real clients, so root mode, the Repeater, the stats counters and the quota can only be confirmed on a real rooted phone.
+          - Tested on Android 10 and 11 x86_64 emulators (install, launch, all four tabs, native libraries loading, VPN core starting in proxy mode and as a device VPN). The ARM libraries were checked as correct ARM binaries only; they have not run on a physical ARM phone from this build. Emulators have no root and no real clients, so root mode, the Repeater, the stats counters and the quota can only be confirmed on a real rooted phone.
           - The device VPN carries TCP, UDP and DNS. IPv6 and local network addresses are not sent through the VPN.
           - Credits and third-party licenses are in the NOTICE file.
           - Signed with the permanent Routify key. Later updates install over this one.
           NOTES
           sed -i 's/^ *//' notes.md
-          gh release create v0.3.59 out/Routify-v0.3.59.apk --target main --latest --title "Routify v0.3.59" --notes-file notes.md
-          test "$(gh release view v0.3.59 --json assets --jq '.assets|length')" = "1"
-          gh release view v0.3.59 --json assets --jq '.assets[] | [.name, .size] | @tsv'
+          gh release create v0.3.60 out/Routify-v0.3.60.apk --target main --latest --title "Routify v0.3.60" --notes-file notes.md
+          test "$(gh release view v0.3.60 --json assets --jq '.assets|length')" = "1"
+          gh release view v0.3.60 --json assets --jq '.assets[] | [.name, .size] | @tsv'

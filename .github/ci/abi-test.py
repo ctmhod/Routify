@@ -128,13 +128,19 @@ check('old "Root shell is not available" toast never shown', seen == 0, f'seen {
 log('SNACKBAR TEXTS: ' + ' | '.join(x for x in texts() if 'root' in x.lower()))
 # Wi-Fi configuration screen: Save button
 nav(0)
-opened = False
+adb('shell am force-stop app.routify')
+adb('shell am start -n app.routify/be.mygod.vpnhotspot.MainActivity --ez routify_test_open_ap true'); time.sleep(8)
+shot('wifi-config-save-button')
+log('WIFI CONFIG: ' + ' | '.join(texts()[:14]))
+check('Wi-Fi configuration screen opens with a Save button', any(x == 'Save' for x in texts()))
+# fill the network name so Save becomes usable, then look again
 for t_, d_, xy_ in nodes():
-    if re.fullmatch(r'Wi.Fi hotspot', t_ or ''):
-        adb(f'shell input tap {int(W*0.70)} {xy_[1]}'); time.sleep(3); opened = True; break
-if opened:
-    time.sleep(4); shot('wifi-config-save-button'); log('WIFI CONFIG: ' + ' | '.join(texts()[:12]))
-    adb('shell input keyevent 4'); time.sleep(2)
+    if t_ == 'Network name':
+        adb(f'shell input tap {xy_[0]} {xy_[1]}'); time.sleep(2); adb('shell input text RoutifyTest'); time.sleep(1)
+        adb('shell input keyevent 4'); time.sleep(2); break
+shot('wifi-config-save-button-enabled')
+log('WIFI CONFIG 2: ' + ' | '.join(texts()[:14]))
+adb('shell am force-stop app.routify')
 # proxy mode: xray core must start
 seed(False, LINK)
 adb('shell monkey -p app.routify -c android.intent.category.LAUNCHER 1'); time.sleep(9); nav(2); time.sleep(2)

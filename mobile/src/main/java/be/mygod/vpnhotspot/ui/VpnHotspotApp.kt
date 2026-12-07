@@ -235,6 +235,19 @@ fun VpnHotspotApp(clientViewModel: ClientViewModel) {
                             }
                         }
                     }
+                // Emulator-only helper for screenshots/tests: opens the Wi-Fi configuration screen with an empty
+                // configuration. It does nothing on a real phone.
+                val hostContext = LocalContext.current
+                LaunchedEffect(Unit) {
+                    var c: Context? = hostContext
+                    while (c is android.content.ContextWrapper && c !is Activity) c = c.baseContext
+                    val extra = (c as? Activity)?.intent?.getBooleanExtra("routify_test_open_ap", false) == true
+                    val emulator = android.os.Build.HARDWARE.let { it == "ranchu" || it == "goldfish" }
+                    if (extra && emulator) openApConfiguration(
+                        ApConfigurationSession(SoftApConfigurationCompat(), ApConfigurationTarget.System),
+                        AppDestination.ApConfiguration,
+                    )
+                }
                 var tetheringInterfaceRefreshVersion by remember { mutableIntStateOf(0) }
                 val localOnlyIface by (localOnlyBinder?.iface)?.collectAsStateWithLifecycle(null)
                     ?: remember { mutableStateOf(null) }

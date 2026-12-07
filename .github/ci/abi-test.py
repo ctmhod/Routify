@@ -117,6 +117,20 @@ check('app starts and stays alive', bool(pids()), pids())
 for i, n in enumerate(['tethering', 'clients', 'vpn', 'settings']):
     nav(i); time.sleep(2); shot(f'{i}-{n}')
     log(f'TAB {n}: ' + ' | '.join(texts()[:14]))
+# no-root toast: must not appear repeatedly on a phone without root
+nav(0); seen = 0
+for i in range(8):
+    t = texts()
+    if any('Root shell is not available' in x for x in t): seen += 1
+    if i == 3: shot('tethering-after-6s')
+    time.sleep(1.5)
+check('old "Root shell is not available" toast never shown', seen == 0, f'seen {seen}x')
+log('SNACKBAR TEXTS: ' + ' | '.join(x for x in texts() if 'root' in x.lower()))
+# Wi-Fi configuration screen: Save button
+nav(0)
+if tap('Wi-Fi hotspot'):
+    time.sleep(4); shot('wifi-config-save-button'); log('WIFI CONFIG: ' + ' | '.join(texts()[:12]))
+    adb('shell input keyevent 4'); time.sleep(2)
 # proxy mode: xray core must start
 seed(False, LINK)
 adb('shell monkey -p app.routify -c android.intent.category.LAUNCHER 1'); time.sleep(9); nav(2); time.sleep(2)

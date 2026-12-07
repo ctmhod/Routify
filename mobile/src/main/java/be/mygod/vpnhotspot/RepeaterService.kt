@@ -420,7 +420,7 @@ class RepeaterService : Service(), CoroutineScope {
             } catch (e: Exception) {
                 dismissIfApplicable()
                 Timber.w(e)
-                SmartSnackbar.make(e.readableMessage).show()
+                SmartSnackbar.make(e).show()
             }
             withContext(NonCancellable) {
                 // wind down only after the predecessor has fully torn down: the cancellable barrier above may have been

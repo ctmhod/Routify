@@ -82,9 +82,9 @@ def listening(port):
     t = adb('shell cat /proc/net/tcp /proc/net/tcp6')
     return bool(re.search(r':' + hexp + r' [0-9A-F:]+ 0A ', t))
 def xray_running():
-    return 'libxray' in adb("shell 'for p in /proc/[0-9]*; do cat $p/cmdline 2>/dev/null | tr \"\\0\" \" \"; echo; done'")
+    return int(adb("shell \"ps -A -o ARGS | grep -c '[l]ibxray'\"").strip() or 0) > 0
 
-LINK = 'vless://11111111-2222-3333-4444-555555555555@10-0-2-2.sslip.io:10452?type=ws&security=tls&path=%2Fp&host=a.example&sni=a.example&encryption=none#Test'
+LINK = 'vless://11111111-2222-3333-4444-555555555555@10.0.2.2:10452?type=tcp&security=none&encryption=none#Test'
 
 adb('shell settings put global hide_error_dialogs 1')
 adb('logcat -c')
@@ -98,7 +98,10 @@ for p in ['ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION', 'POST_NOTIFICATIONS'
 dp = adb('shell dumpsys package app.routify')
 cpu = re.search(r'primaryCpuAbi=(\S+)', dp); cpu = cpu.group(1) if cpu else '?'
 ver = re.search(r'versionName=(\S+)', dp); ver = ver.group(1) if ver else '?'
-nld = re.search(r'nativeLibraryDir=(\S+)', dp); nld = nld.group(1) if nld else ''
+base = adb('shell pm path app.routify').strip().replace('package:', '').split('\n')[0]
+root()
+nld = adb('shell find ' + os.path.dirname(base) + ' -name libxray.so').strip().split('\n')[0].rsplit('/', 1)[0]
+unroot()
 log(f'installed version {ver}, primaryCpuAbi {cpu}, nativeLibraryDir {nld}')
 if EXPECT: check('primaryCpuAbi is ' + EXPECT, cpu == EXPECT, cpu)
 root()

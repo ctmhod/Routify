@@ -130,7 +130,7 @@ log('SNACKBAR TEXTS: ' + ' | '.join(x for x in texts() if 'root' in x.lower()))
 nav(0)
 opened = False
 for t_, d_, xy_ in nodes():
-    if t_ == 'Wi-Fi hotspot':
+    if re.fullmatch(r'Wi.Fi hotspot', t_ or ''):
         adb(f'shell input tap {int(W*0.70)} {xy_[1]}'); time.sleep(3); opened = True; break
 if opened:
     time.sleep(4); shot('wifi-config-save-button'); log('WIFI CONFIG: ' + ' | '.join(texts()[:12]))

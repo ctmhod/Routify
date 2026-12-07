@@ -60,11 +60,11 @@ html[data-theme=light] .icon{box-shadow:0 20px 50px rgba(0,0,0,.2)}
 <a class="gh" data-i="gh" href="https://github.com/ctmhod/Routify">View on GitHub</a>
 </div>
 <div id="qrov"><div class="qr"><img src="qr.svg" alt="QR code to this page" width="160" height="160"><span data-i="scan">Scan to download</span></div></div>
-<footer><span data-i="foot">Open source · Android 10+ · Made with care</span></footer>
+<footer><span data-i="foot">No ads · Open source · Android 10+</span></footer>
 </main>
 <script>
-const T={en:{tag:"Turn an old rooted Android into a smart router. Tunnel traffic through any proxy or VPN, with per-device speed and data limits.",dl:"Download for Android",full:"APK",lite:"Download Lite version",gh:"View on GitHub",scan:"Scan to download",showqr:"Show QR code",foot:"Open source · Android 10+ · Made with care",badge:"Latest release",btn:"العربية",title:"Routify - Download"},
-ar:{tag:"حوّل أي جهاز أندرويد قديم مزوَّد بصلاحيات الروت إلى راوتر ذكي. مرِّر الاتصال عبر أي وكيل (بروكسي) أو VPN، مع حدود للسرعة والبيانات لكل جهاز.",dl:"تحميل للأندرويد",full:"ملف APK",lite:"تحميل النسخة الخفيفة",gh:"عرض على GitHub",scan:"امسح الرمز للتحميل",showqr:"عرض رمز QR",foot:"مفتوح المصدر · أندرويد 10+ · صُنع بعناية",badge:"أحدث إصدار",btn:"English",title:"Routify - تحميل"}};
+const T={en:{tag:"Turn an old rooted Android into a smart router. Tunnel traffic through any proxy or VPN, with per-device speed and data limits.",dl:"Download for Android",full:"APK",lite:"Download Lite version",gh:"View on GitHub",scan:"Scan to download",showqr:"Show QR code",foot:"No ads · Open source · Android 10+",badge:"Latest release",btn:"العربية",title:"Routify - Download"},
+ar:{tag:"حوّل أي جهاز أندرويد قديم مزوَّد بصلاحيات الروت إلى راوتر ذكي. مرِّر الاتصال عبر أي وكيل (بروكسي) أو VPN، مع حدود للسرعة والبيانات لكل جهاز.",dl:"تحميل للأندرويد",full:"ملف APK",lite:"تحميل النسخة الخفيفة",gh:"عرض على GitHub",scan:"امسح الرمز للتحميل",showqr:"عرض رمز QR",foot:"بلا إعلانات · مفتوح المصدر · أندرويد 10+",badge:"أحدث إصدار",btn:"English",title:"Routify - تحميل"}};
 let tagName="";
 function setLang(l){const t=T[l];document.documentElement.lang=l;document.documentElement.dir=l=="ar"?"rtl":"ltr";
  document.querySelectorAll("[data-i]").forEach(e=>e.textContent=t[e.dataset.i]);

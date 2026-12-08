@@ -427,10 +427,9 @@ fun UpdateRow() {
                         is UpdateState.Failed -> {
                             Text(st.message)
                             val frame = androidx.compose.foundation.BorderStroke(1.dp, androidx.compose.material3.MaterialTheme.colorScheme.outline)
-                            androidx.compose.material3.OutlinedButton(
+                            androidx.compose.material3.Button(
                                 onClick = { AppUpdater.openDownloadPage(context) },
                                 modifier = Modifier.fillMaxWidth(),
-                                border = androidx.compose.foundation.BorderStroke(2.dp, androidx.compose.material3.MaterialTheme.colorScheme.primary),
                             ) { Text("Open download page", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
                             androidx.compose.material3.OutlinedButton(
                                 onClick = { UpdateController.check(context) },

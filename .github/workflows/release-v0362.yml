@@ -257,7 +257,7 @@ jobs:
           One APK for every device: Routify-v0.3.62.apk ($S). It works on 64-bit ARM phones, older 32-bit ARM phones and 64-bit x86 devices and emulators. Android picks the right native code by itself.
 
           New in this version:
-          - Save on the Wi-Fi configuration screen no longer does nothing. If the network name is missing or invalid, it tells you what is wrong. On a phone without root, Android does not allow apps to change the hotspot settings, and Routify now says so in plain words instead of staying silent.
+          - Save on the Wi-Fi configuration screen no longer does nothing. If the network name is missing or invalid, it tells you what is wrong. On a phone without root, Android does not allow apps to change the hotspot settings, and Routify now answers "Root shell is not available" when you tap Save instead of staying silent.
           - The Save button is a plain solid button with no outline.
           - Nothing else changed from v0.3.59.
           - Needs Android 10 or newer.

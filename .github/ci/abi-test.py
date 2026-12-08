@@ -155,7 +155,7 @@ for t_, d_, xy_ in nodes():
 shot('save-after-tap')
 st = texts()
 log('SAVE AFTER TAP: ' + ' | '.join(st[-8:]))
-check('Save without root shows a clear message', any(('needs root' in x.lower() or 'no root' in x.lower() or 'rejected' in x.lower() or 'saved' in x.lower()) for x in st), ' | '.join(st[-4:]))
+check('Save without root shows a clear message', any(('root shell is not available' in x.lower() or 'rejected' in x.lower() or 'saved' in x.lower()) for x in st), ' | '.join(st[-4:]))
 adb('shell am force-stop app.routify')
 # proxy mode: xray core must start
 seed(False, LINK)

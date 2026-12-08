@@ -147,20 +147,24 @@ jobs:
           log(adb('install -r /tmp/test-x86_64.apk').strip())
           for p in ['ACCESS_FINE_LOCATION','ACCESS_COARSE_LOCATION','POST_NOTIFICATIONS']:
               adb('shell pm grant app.routify android.permission.'+p)
-          launch(); shot('01-home'); dump('home')
-          nav(0); time.sleep(2); shot('02-tab0'); ns=dump('tab0')
-          chk=[n for n in ns if n['ck']]
-          if chk:
-              x,y=center(chk[0]); adb(f'shell input tap {x} {y}'); time.sleep(4)
-          shot('03-after-toggle'); ns=dump('after-toggle')
-          if any(n['t']=='Ok' for n in ns):
-              log('CARD SHOWN = True')
-              tap_text('Ok'); time.sleep(1); shot('04-after-ok')
-              chk=[n for n in nodes() if n['ck']]
-              if chk:
-                  x,y=center(chk[0]); adb(f'shell input tap {x} {y}'); time.sleep(4)
-              shot('05-second-toggle'); log('CARD SHOWN AGAIN = '+str(any(n['t']=='Ok' for n in nodes())))
-          else: log('CARD SHOWN = False')
+          launch(); shot('01-card'); ns=dump('launch')
+          log('CARD SHOWN AT LAUNCH = '+str(any(n['t']=='Ok' for n in ns)))
+          tap_text('Ok'); time.sleep(1); shot('02-after-ok'); dump('after-ok')
+          launch(); time.sleep(2); shot('03-relaunch')
+          log('CARD SHOWN AGAIN AFTER RELAUNCH = '+str(any(n['t']=='Ok' for n in nodes())))
+          if not tap_text('Wi\u2011Fi hotspot'):
+              ns=nodes(); c=[n for n in ns if n['t']=='Wi\u2011Fi hotspot']
+              if c: x,y=center(c[0]); adb(f'shell input tap {x-300} {y}'); time.sleep(3)
+          time.sleep(2); shot('04-hotspot-settings'); dump('hotspot-settings')
+          if tap_text('Network name'):
+              shot('05-name-dialog'); dump('name-dialog')
+              adb('shell input keycombination 113 29'); adb('shell input keyevent 67'); time.sleep(1)
+              shot('06-name-empty'); dump('name-empty')
+              adb('shell input keyevent 4'); time.sleep(1)
+          shot('07-after-name'); dump('after-name')
+          for lab in ['Save','Apply']:
+              if tap_text(lab): break
+          time.sleep(2); shot('08-after-save'); dump('after-save')
           fatal=sh("adb logcat -d | grep -E 'FATAL EXCEPTION' | head -3").strip()
           log('CRASH: '+(fatal or 'none'))
           open(f'{OUT}/logcat.txt','w').write(adb('logcat -d'))

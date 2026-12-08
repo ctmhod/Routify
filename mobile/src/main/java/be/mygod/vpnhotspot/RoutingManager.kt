@@ -93,6 +93,7 @@ abstract class RoutingManager(private val caller: Any, val downstream: String, p
                     if (monitor.withLock { active.isEmpty() }) return@launch
                     lastAutoCleanAt = now
                     Timber.i("Auto clean/reapply routing rules")
+                    be.mygod.vpnhotspot.util.AppLog.add("routing", "Settings or VPN changed: reapplying routing rules")
                     clean().join()
                 }
             }

@@ -84,8 +84,24 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         ServiceNotification.updateNotificationChannels()
-        // No automatic clean/reapply of the routing rules: it cut the internet of connected devices for a few
-        // seconds each time the network changed. Clean/reapply runs only when the user taps it in Settings.
+        // Reapply the routing rules only when the USER changes something: any setting (network name, password,
+        // limits, VPN choice...) or turning the VPN on/off. Network refresh events no longer trigger it:
+        // that cut the internet of connected devices for a few seconds each time.
+        autoCleanOn {
+            var first = true
+            be.mygod.vpnhotspot.xray.XrayController.running.collect {
+                if (first) first = false else RoutingManager.requestAutoClean()
+            }
+        }
+        // Bookkeeping keys written on every limits tick are not settings changes.
+        val autoCleanIgnored = setOf("routify.limits.usage", "routify.acct.totals")
+        pref.registerOnSharedPreferenceChangeListener { _, key ->
+            if (key != null && key !in autoCleanIgnored) try {
+                RoutingManager.requestAutoClean()
+            } catch (e: Throwable) {
+                Timber.w(e, "Auto clean request failed")
+            }
+        }
     }
 
     @OptIn(DelicateCoroutinesApi::class)

@@ -165,7 +165,10 @@ jobs:
           for lab in ['Save','Apply','Save changes']:
               if tap_text(lab): log('TAPPED '+lab); break
           time.sleep(1); shot('06-after-save-empty-name'); dump('after-save-empty-name')
-          adb('shell input keyevent 4'); time.sleep(2)
+          for k in range(3):
+              adb('shell input keyevent 4'); time.sleep(2)
+              if 'Tethering' in texts() and 'Wi‑Fi hotspot' in texts(): break
+          launch()
           for i,nm in enumerate(['tethering','clients','vpn','settings']):
               nav(i); shot(f'10-tab-{nm}'); dump('tab-'+nm)
               if nm=='settings':

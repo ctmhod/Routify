@@ -55,7 +55,7 @@ suspend fun loadSystemApConfiguration(snackbarHostState: SnackbarHostState): ApC
         } catch (eRoot: Exception) {
             eRoot.addSuppressed(e)
             if (Build.VERSION.SDK_INT >= 30 || eRoot.getRootCause() !is SecurityException) Timber.w(eRoot)
-            snackbarHostState.showLongSnackbar(noRootAwareMessage(eRoot))
+            snackbarHostState.showLongSnackbar(noRootAwareMessage(eRoot), allowNoRoot = true)
             null
         }
     } catch (e: IllegalArgumentException) {
@@ -87,7 +87,7 @@ suspend fun applySystemApConfiguration(
             } catch (eRoot: Exception) {
                 eRoot.addSuppressed(e)
                 Timber.w(eRoot)
-                snackbarHostState.showLongSnackbar(noRootAwareMessage(eRoot))
+                snackbarHostState.showLongSnackbar(noRootAwareMessage(eRoot), allowNoRoot = true)
                 return false
             }
         }
@@ -109,7 +109,7 @@ suspend fun applySystemApConfiguration(
             } catch (eRoot: Exception) {
                 eRoot.addSuppressed(e)
                 Timber.w(eRoot)
-                snackbarHostState.showLongSnackbar(noRootAwareMessage(eRoot))
+                snackbarHostState.showLongSnackbar(noRootAwareMessage(eRoot), allowNoRoot = true)
                 return false
             }
         }
@@ -166,7 +166,7 @@ private fun applyRepeaterCommonConfiguration(config: SoftApConfigurationCompat) 
     RepeaterService.vendorElements = config.vendorElements
 }
 
-/** Without root the platform refuses to change the hotspot settings: say that in plain words instead of staying silent. */
+/** Without root the platform refuses to change the hotspot settings: answer with the short original text, not silence. */
 fun noRootAwareMessage(e: Throwable): String =
     if (e.stackTraceToString().let { "NoShellException" in it || "Root shell is not available" in it })
-        app.getString(R.string.ap_save_needs_root) else e.readableMessage
+        "Root shell is not available" else e.readableMessage

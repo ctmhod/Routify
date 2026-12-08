@@ -118,7 +118,7 @@ fun ApConfigurationSaveFab(
                         throw e
                     } catch (e: Exception) {
                         Timber.w(e)
-                        snackbarHostState.showLongSnackbar(noRootAwareMessage(e))
+                        snackbarHostState.showLongSnackbar(noRootAwareMessage(e), allowNoRoot = true)
                     }
                 }
             }

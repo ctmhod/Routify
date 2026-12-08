@@ -452,6 +452,5 @@
     <!-- Android translation-index match: packages/apps/Settings/res/values/strings.xml:579 -->
     <string name="wifi_save">Save</string>
 
-    <string name="ap_save_needs_root">Could not save. Android only lets apps change the hotspot settings with root, and this phone has no root. Nothing was changed.</string>
     <string name="error_no_root">This part needs root. Without root, the VPN tab (proxy mode) and the normal hotspot still work.</string>
 </resources>

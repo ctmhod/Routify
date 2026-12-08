@@ -14,8 +14,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import be.mygod.vpnhotspot.widget.SmartSnackbar
 import kotlinx.coroutines.channels.Channel
 
-suspend fun SnackbarHostState.showLongSnackbar(message: String) {
-    if (be.mygod.vpnhotspot.util.NoRootNotice.matches(message)) return
+/** [allowNoRoot]: the user just tapped something that needs root, so the short answer is wanted. */
+suspend fun SnackbarHostState.showLongSnackbar(message: String, allowNoRoot: Boolean = false) {
+    if (!allowNoRoot && be.mygod.vpnhotspot.util.NoRootNotice.matches(message)) return
     showSnackbar(message = message, duration = SnackbarDuration.Long)
 }
 

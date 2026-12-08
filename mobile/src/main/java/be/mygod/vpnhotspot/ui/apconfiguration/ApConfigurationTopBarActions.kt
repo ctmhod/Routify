@@ -2,7 +2,6 @@ package be.mygod.vpnhotspot.ui.apconfiguration
 
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -106,7 +105,11 @@ fun ApConfigurationSaveFab(
     // A plain solid button: no shadow, no see-through layers, so nothing can smear behind the label.
     Button(
         onClick = {
-            if (canSave) {
+            if (!canSave) {
+                // Never fail silently: say what is missing.
+                val why = state.saveError(context)
+                if (why != null) scope.launch { snackbarHostState.showLongSnackbar(why) }
+            } else {
                 val config = state.generateConfig()
                 scope.launch {
                     try {
@@ -115,7 +118,7 @@ fun ApConfigurationSaveFab(
                         throw e
                     } catch (e: Exception) {
                         Timber.w(e)
-                        snackbarHostState.showLongSnackbar(e.readableMessage)
+                        snackbarHostState.showLongSnackbar(noRootAwareMessage(e))
                     }
                 }
             }
@@ -130,7 +133,6 @@ fun ApConfigurationSaveFab(
         shape = RoundedCornerShape(16.dp),
         colors = ButtonDefaults.buttonColors(containerColor = containerColor, contentColor = contentColor),
         elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
-        border = if (canSave) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         contentPadding = PaddingValues(horizontal = 20.dp),
     ) {
         Icon(painter = painterResource(R.drawable.ic_save), contentDescription = null)

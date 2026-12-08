@@ -133,13 +133,29 @@ adb('shell am start -n app.routify/be.mygod.vpnhotspot.MainActivity --ez routify
 shot('wifi-config-save-button')
 log('WIFI CONFIG: ' + ' | '.join(texts()[:14]))
 check('Wi-Fi configuration screen opens with a Save button', any(x == 'Save' for x in texts()))
-# fill the network name so Save becomes usable, then look again
+# tap Save with an empty name: must say why, not stay silent
+for t_, d_, xy_ in nodes():
+    if t_ == 'Save':
+        adb(f'shell input tap {xy_[0]} {xy_[1]}'); time.sleep(1.5); break
+shot('save-tap-empty-name')
+log('SAVE EMPTY: ' + ' | '.join(texts()[-6:]))
+check('Save with empty name explains what is missing', any('name' in x.lower() and x != 'Network name' for x in texts()))
+time.sleep(5)
+# fill the network name so Save becomes usable, tap it: without root the phone must get a clear message
 for t_, d_, xy_ in nodes():
     if t_ == 'Network name':
-        adb(f'shell input tap {xy_[0]} {xy_[1]}'); time.sleep(2); adb('shell input text RoutifyTest'); time.sleep(1)
-        adb('shell input keyevent 4'); time.sleep(2); break
-shot('wifi-config-save-button-enabled')
-log('WIFI CONFIG 2: ' + ' | '.join(texts()[:14]))
+        adb(f'shell input tap {xy_[0]} {xy_[1]}'); time.sleep(2); adb('shell input text RoutifyTest'); time.sleep(1); break
+for t_, d_, xy_ in nodes():
+    if t_ == 'OK':
+        adb(f'shell input tap {xy_[0]} {xy_[1]}'); time.sleep(2); break
+shot('save-before-tap')
+for t_, d_, xy_ in nodes():
+    if t_ == 'Save':
+        adb(f'shell input tap {xy_[0]} {xy_[1]}'); time.sleep(1.5); break
+shot('save-after-tap')
+st = texts()
+log('SAVE AFTER TAP: ' + ' | '.join(st[-8:]))
+check('Save without root shows a clear message', any(('needs root' in x.lower() or 'no root' in x.lower() or 'rejected' in x.lower() or 'saved' in x.lower()) for x in st), ' | '.join(st[-4:]))
 adb('shell am force-stop app.routify')
 # proxy mode: xray core must start
 seed(False, LINK)

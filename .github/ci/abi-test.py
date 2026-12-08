@@ -55,6 +55,11 @@ def tap(l):
     return False
 
 SZ = re.search(r'(\d+)x(\d+)', adb('shell wm size')); W, H = int(SZ.group(1)), int(SZ.group(2))
+def scroll_tap(label):
+    for _ in range(14):
+        if tap(label): return True
+        adb(f'shell input swipe {W//2} {int(H*0.72)} {W//2} {int(H*0.3)} 350'); time.sleep(1.5)
+    return False
 def nav(i):
     adb(f'shell input tap {int(W*(0.125+0.25*i))} {int(H*0.885)}'); time.sleep(3)
 def launch():
@@ -213,7 +218,7 @@ adb('shell am force-stop app.routify')
 adb('shell cmd connectivity airplane-mode enable'); adb('shell svc wifi disable'); adb('shell svc data disable'); time.sleep(4)
 adb('shell monkey -p app.routify -c android.intent.category.LAUNCHER 1'); time.sleep(9); nav(3); time.sleep(2)
 log('SETTINGS: ' + ' | '.join(texts()[:12]))
-tap('Check updates'); time.sleep(12)
+scroll_tap('Check updates'); time.sleep(12)
 shot('update-failed-check')
 ut = texts(); log('UPDATE DIALOG: ' + ' | '.join(ut))
 check('offline update check offers Open download page, Try again and Close', all(x in ut for x in ('Open download page', 'Try again', 'Close')))
@@ -228,7 +233,7 @@ adb('shell cmd connectivity airplane-mode disable'); adb('shell svc wifi enable'
 # other update dialogs: pose as an older version (emulator-only hook) and look at available / downloading
 adb('shell am force-stop app.routify'); time.sleep(8)
 adb('shell am start -n app.routify/be.mygod.vpnhotspot.MainActivity --es routify_test_fake_version 0.0.1'); time.sleep(10); nav(3); time.sleep(2)
-tap('Check updates'); time.sleep(14)
+scroll_tap('Check updates'); time.sleep(14)
 shot('state-available')
 ut = texts(); log('STATE DIALOG: ' + ' | '.join(ut))
 check('update available shows Download and Close', all(x in ut for x in ('Download', 'Close')))

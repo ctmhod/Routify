@@ -243,6 +243,8 @@ fun VpnHotspotApp(clientViewModel: ClientViewModel) {
                     while (c is android.content.ContextWrapper && c !is Activity) c = c.baseContext
                     val extra = (c as? Activity)?.intent?.getBooleanExtra("routify_test_open_ap", false) == true
                     val emulator = android.os.Build.HARDWARE.let { it == "ranchu" || it == "goldfish" }
+                    // Emulator-only: pose as an older version so the update dialogs can be screenshotted.
+                    if (emulator) (c as? Activity)?.intent?.getStringExtra("routify_test_fake_version")?.let { AppUpdater.fakeVersion = it }
                     if (extra && emulator) openApConfiguration(
                         ApConfigurationSession(SoftApConfigurationCompat(), ApConfigurationTarget.System),
                         AppDestination.ApConfiguration,

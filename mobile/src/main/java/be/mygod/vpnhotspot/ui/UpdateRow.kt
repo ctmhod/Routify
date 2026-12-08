@@ -71,7 +71,10 @@ object AppUpdater {
         return false
     }
 
-    fun currentVersion(context: Context): String =
+    /** Emulator-only test hook, set from an intent extra. Always null on a real phone. */
+    @Volatile var fakeVersion: String? = null
+
+    fun currentVersion(context: Context): String = fakeVersion ?:
         context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "0"
 
     /**
@@ -424,50 +427,47 @@ fun UpdateRow() {
                         } else {
                             Text("To install the update, allow Routify to install other apps. Open Settings?")
                         }
+                        is UpdateState.Failed -> Text(st.message)
+                    }
+                    // Same button style in every update state: main action filled, the rest framed, stacked full width.
+                    when (val st = s) {
+                        is UpdateState.Available -> {
+                            UpdateMainButton("Download") { UpdateController.download(context, st.release) }
+                            UpdateFramedButton("Close") { UpdateController.open.value = false }
+                        }
+                        is UpdateState.Downloading -> UpdateFramedButton("Cancel") { UpdateController.cancel(context) }
+                        is UpdateState.Ready -> {
+                            if (!AppUpdater.canInstall(context)) {
+                                UpdateMainButton("Open Settings") { UpdateController.openPermissionSettings(context) }
+                                UpdateFramedButton("Cancel") { UpdateController.open.value = false }
+                            } else {
+                                UpdateMainButton("Install") { UpdateController.tryInstall(context, st.file, st.tag) }
+                                UpdateFramedButton("Close") { UpdateController.open.value = false }
+                            }
+                        }
                         is UpdateState.Failed -> {
-                            Text(st.message)
-                            val frame = androidx.compose.foundation.BorderStroke(1.dp, androidx.compose.material3.MaterialTheme.colorScheme.outline)
-                            androidx.compose.material3.Button(
-                                onClick = { AppUpdater.openDownloadPage(context) },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) { Text("Open download page", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
-                            androidx.compose.material3.OutlinedButton(
-                                onClick = { UpdateController.check(context) },
-                                modifier = Modifier.fillMaxWidth(),
-                                border = frame,
-                            ) { Text("Try again") }
-                            androidx.compose.material3.OutlinedButton(
-                                onClick = { UpdateController.open.value = false },
-                                modifier = Modifier.fillMaxWidth(),
-                                border = frame,
-                            ) { Text("Close") }
+                            UpdateMainButton("Open download page") { AppUpdater.openDownloadPage(context) }
+                            UpdateFramedButton("Try again") { UpdateController.check(context) }
+                            UpdateFramedButton("Close") { UpdateController.open.value = false }
                         }
+                        else -> UpdateFramedButton("Close") { UpdateController.open.value = false }
                     }
                 }
             },
-            confirmButton = {
-                when (val st = s) {
-                    is UpdateState.Available -> TextButton(onClick = { UpdateController.download(context, st.release) }) { Text("Download") }
-                    is UpdateState.Ready -> Column {
-                        if (!AppUpdater.canInstall(context)) {
-                            TextButton(onClick = { UpdateController.openPermissionSettings(context) }) { Text("Open Settings") }
-                        } else {
-                            TextButton(onClick = { UpdateController.tryInstall(context, st.file, st.tag) }) { Text("Install") }
-                        }
-                    }
-                    is UpdateState.Failed -> {}
-                    else -> {}
-                }
-            },
-            dismissButton = if (s is UpdateState.Failed) null else {
-                {
-                if (s is UpdateState.Downloading) {
-                    TextButton(onClick = { UpdateController.cancel(context) }) { Text("Cancel") }
-                } else TextButton(onClick = { UpdateController.open.value = false }) {
-                    Text(if (s is UpdateState.Ready && !AppUpdater.canInstall(context)) "Cancel" else "Close")
-                }
-                }
-            },
+            confirmButton = {},
+            dismissButton = null,
         )
     }
+}
+
+@Composable
+private fun UpdateMainButton(text: String, onClick: () -> Unit) {
+    androidx.compose.material3.Button(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Text(text, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun UpdateFramedButton(text: String, onClick: () -> Unit) {
+    androidx.compose.material3.OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Text(text) }
 }

@@ -152,9 +152,7 @@ jobs:
           tap_text('Ok'); time.sleep(1); shot('02-after-ok'); dump('after-ok')
           launch(); time.sleep(2); shot('03-relaunch')
           log('CARD SHOWN AGAIN AFTER RELAUNCH = '+str(any(n['t']=='Ok' for n in nodes())))
-          if not tap_text('Wi\u2011Fi hotspot'):
-              ns=nodes(); c=[n for n in ns if n['t']=='Wi\u2011Fi hotspot']
-              if c: x,y=center(c[0]); adb(f'shell input tap {x-300} {y}'); time.sleep(3)
+          adb(f'shell input tap {W//4} 682'); time.sleep(3)
           time.sleep(2); shot('04-hotspot-settings'); dump('hotspot-settings')
           if tap_text('Network name'):
               shot('05-name-dialog'); dump('name-dialog')

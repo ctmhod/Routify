@@ -84,23 +84,8 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         ServiceNotification.updateNotificationChannels()
-        // Auto clean/reapply routing rules on any network or app settings change (debounced in RoutingManager).
-        // This is a convenience feature: nothing here may ever take the app down at start, so every source
-        // is optional (TetherType.changes only exists on Android 11+) and any failure is logged and dropped.
-        autoCleanOn { be.mygod.vpnhotspot.net.monitor.Upstreams.primary.collect { RoutingManager.requestAutoClean() } }
-        autoCleanOn { be.mygod.vpnhotspot.net.monitor.Upstreams.fallback.collect { RoutingManager.requestAutoClean() } }
-        if (Build.VERSION.SDK_INT >= 30) autoCleanOn {
-            be.mygod.vpnhotspot.net.TetherType.changes.collect { RoutingManager.requestAutoClean() }
-        }
-        // Bookkeeping keys written on every limits tick are not settings changes.
-        val autoCleanIgnored = setOf("routify.limits.usage", "routify.acct.totals")
-        pref.registerOnSharedPreferenceChangeListener { _, key ->
-            if (key != null && key !in autoCleanIgnored) try {
-                RoutingManager.requestAutoClean()
-            } catch (e: Throwable) {
-                Timber.w(e, "Auto clean request failed")
-            }
-        }
+        // No automatic clean/reapply of the routing rules: it cut the internet of connected devices for a few
+        // seconds each time the network changed. Clean/reapply runs only when the user taps it in Settings.
     }
 
     @OptIn(DelicateCoroutinesApi::class)

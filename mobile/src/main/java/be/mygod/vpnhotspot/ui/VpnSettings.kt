@@ -151,7 +151,7 @@ fun VpnLogRow() {
     PreferenceRow(
         icon = R.drawable.ic_bug_report,
         title = "VPN log detail",
-        summary = "$level. Use debug only when asked, then share the log.",
+        summary = "${level.replaceFirstChar { it.uppercase() }}. Use debug only when asked, then share the log.",
         onClick = { sel = true },
     )
     if (sel) PreferenceSelectionSheet(

@@ -230,7 +230,7 @@ fun DefaultLimitsRow() {
     var editing by remember { mutableStateOf(false) }
     var saved by remember { mutableStateOf(LimitsStore.defaults()) }
     fun speed(v: Long) = if (v > 0) "$v kB/s" else "no limit"
-    fun summary(d: Defaults) = "Download ${speed(d.down)}, upload ${speed(d.up)}, quota " +
+    fun summary(d: Defaults) = "Download: ${speed(d.down)}, upload: ${speed(d.up)}, quota: " +
         (if (d.quota > 0) "${d.quota} MB, ${d.rule.label.lowercase()}" else "no limit")
     PreferenceRow(
         icon = R.drawable.ic_auto_timer,

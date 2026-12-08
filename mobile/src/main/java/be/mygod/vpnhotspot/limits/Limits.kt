@@ -241,9 +241,9 @@ object LimitsEnforcer {
             while (true) {
                 try {
                     tick()
+                    failed = false
                 } catch (e: CancellationException) {
                     throw e
-                    failed = false
                 } catch (e: Exception) {
                     Timber.w(e)
                     ratesState.value = emptyMap()

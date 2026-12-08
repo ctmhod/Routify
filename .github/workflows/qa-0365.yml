@@ -91,7 +91,7 @@ jobs:
       - name: Pick x86_64 APK
         run: |
           ls -l mobile/build/outputs/apk/release/
-          cp mobile/build/outputs/apk/release/*x86_64*.apk /tmp/test-x86_64.apk
+          cp "$(ls mobile/build/outputs/apk/release/*.apk | head -1)" /tmp/test-x86_64.apk
 
       - name: Enable KVM
         run: |

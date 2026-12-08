@@ -238,6 +238,16 @@ object AppUpdater {
             }
         }
 
+    /** Fallback for any failed update step: the page where the newest APK can be downloaded by hand. */
+    const val DOWNLOAD_PAGE = "https://github.com/ctmhod/Routify/releases/latest"
+
+    fun openDownloadPage(context: Context) {
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DOWNLOAD_PAGE)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Exception) {
+        }
+    }
+
     fun canInstall(context: Context) =
         Build.VERSION.SDK_INT < 26 || context.packageManager.canRequestPackageInstalls()
 
@@ -428,7 +438,10 @@ fun UpdateRow() {
                             TextButton(onClick = { UpdateController.tryInstall(context, st.file, st.tag) }) { Text("Install") }
                         }
                     }
-                    is UpdateState.Failed -> TextButton(onClick = { UpdateController.check(context) }) { Text("Try again") }
+                    is UpdateState.Failed -> Column {
+                        TextButton(onClick = { AppUpdater.openDownloadPage(context) }) { Text("Open download page") }
+                        TextButton(onClick = { UpdateController.check(context) }) { Text("Try again") }
+                    }
                     else -> {}
                 }
             },

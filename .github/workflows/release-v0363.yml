@@ -1,4 +1,4 @@
-name: Release v0.3.62
+name: Release v0.3.63
 
 on:
   workflow_dispatch:
@@ -121,8 +121,8 @@ jobs:
           ls -l mobile/build/outputs/apk/release/
           test "$(ls mobile/build/outputs/apk/release/*.apk | wc -l)" = "1"
           mkdir out
-          cp mobile/build/outputs/apk/release/*.apk out/Routify-v0.3.62.apk
-          f=out/Routify-v0.3.62.apk
+          cp mobile/build/outputs/apk/release/*.apk out/Routify-v0.3.63.apk
+          f=out/Routify-v0.3.63.apk
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
           n=$(unzip -p "$f" 'classes*.dex' | grep -ac 'You are on the latest version')
           echo "new setting string: $n"; test "$n" -ge 1
@@ -168,11 +168,11 @@ jobs:
       - name: Prepare test APKs
         run: |
           set -e
-          cp out/Routify-v0.3.62.apk /tmp/test.apk
+          cp out/Routify-v0.3.63.apk /tmp/test.apk
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
           keytool -genkeypair -keystore /tmp/t.jks -storepass testtest -keypass testtest -alias t -keyalg RSA -keysize 2048 -validity 30 -dname "CN=test" >/dev/null 2>&1
           for keep in arm64-v8a armeabi-v7a; do
-            cp out/Routify-v0.3.62.apk /tmp/only-$keep.unsigned.apk
+            cp out/Routify-v0.3.63.apk /tmp/only-$keep.unsigned.apk
             for drop in arm64-v8a armeabi-v7a x86_64; do
               [ "$drop" = "$keep" ] || zip -q -d /tmp/only-$keep.unsigned.apk "lib/$drop/*"
             done
@@ -244,22 +244,21 @@ jobs:
         with:
           name: apk
           path: out
-      - name: Publish v0.3.62
+      - name: Publish v0.3.63
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           set -e
-          S=$(du -h out/Routify-v0.3.62.apk | cut -f1)
+          S=$(du -h out/Routify-v0.3.63.apk | cut -f1)
           cat > notes.md <<NOTES
-          Routify v0.3.62
+          Routify v0.3.63
 
-          One APK for every device: Routify-v0.3.62.apk ($S). It works on 64-bit ARM phones, older 32-bit ARM phones and 64-bit x86 devices and emulators. Android picks the right native code by itself.
+          One APK for every device: Routify-v0.3.63.apk ($S). It works on 64-bit ARM phones, older 32-bit ARM phones and 64-bit x86 devices and emulators. Android picks the right native code by itself.
 
           New in this version:
-          - Save on the Wi-Fi configuration screen no longer does nothing. If the network name is missing or invalid, it tells you what is wrong. On a phone without root, Android does not allow apps to change the hotspot settings, and Routify now answers "Root shell is not available" when you tap Save instead of staying silent.
-          - The Save button is a plain solid button with no outline.
-          - Nothing else changed from v0.3.59.
+          - If the in-app update or download fails, the update dialog now offers "Open download page" (the Routify releases page), next to "Try again".
+          - Nothing else changed from v0.3.62.
           - Needs Android 10 or newer.
           - If Android says "App not installed", uninstall the older Routify first (for all users), then install this file.
           - Check for updates in Settings finds the single file. Copies older than v0.3.59 cannot download it from the app: install this file once from the releases page.
@@ -271,6 +270,6 @@ jobs:
           - Signed with the permanent Routify key. Later updates install over this one.
           NOTES
           sed -i 's/^ *//' notes.md
-          gh release create v0.3.62 out/Routify-v0.3.62.apk --target main --latest --title "Routify v0.3.62" --notes-file notes.md
-          test "$(gh release view v0.3.62 --json assets --jq '.assets|length')" = "1"
-          gh release view v0.3.62 --json assets --jq '.assets[] | [.name, .size] | @tsv'
+          gh release create v0.3.63 out/Routify-v0.3.63.apk --target main --latest --title "Routify v0.3.63" --notes-file notes.md
+          test "$(gh release view v0.3.63 --json assets --jq '.assets|length')" = "1"
+          gh release view v0.3.63 --json assets --jq '.assets[] | [.name, .size] | @tsv'

@@ -471,10 +471,7 @@
 
     <string name="error_no_root">This phone has no root. The VPN tab and the normal hotspot work. Tethering switches, static IP and saving hotspot settings need root.</string>
     <string name="no_root_works">Works without root</string>
-    <string name="no_root_works_items">• VPN tab (proxy mode)
-• Normal hotspot</string>
+    <string name="no_root_works_items">• VPN tab (proxy mode)\n• Normal hotspot</string>
     <string name="no_root_needs">Needs root</string>
-    <string name="no_root_needs_items">• Tethering switches
-• Static IP
-• Saving hotspot settings</string>
+    <string name="no_root_needs_items">• Tethering switches\n• Static IP\n• Saving hotspot settings</string>
 </resources>

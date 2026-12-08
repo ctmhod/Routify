@@ -102,6 +102,7 @@ abstract class RoutingManager(private val caller: Any, val downstream: String, p
         // navigating away mid-clean leaves managers started but without routing.
         @OptIn(DelicateCoroutinesApi::class)
         fun clean() = GlobalScope.launch {
+            be.mygod.vpnhotspot.util.AppLog.add("routing", "Clean/reapply routing rules started")
             val clean = CompletableDeferred<Unit>()
             monitor.withLock {
                 cleaning?.let { return@withLock it }
@@ -148,6 +149,7 @@ abstract class RoutingManager(private val caller: Any, val downstream: String, p
                 monitor.withLock {
                     if (cleaning === clean) cleaning = null
                 }
+                be.mygod.vpnhotspot.util.AppLog.add("routing", "Clean/reapply routing rules finished")
                 clean.complete(Unit)
             } finally {
                 monitor.withLock {

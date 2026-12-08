@@ -48,7 +48,8 @@ html[data-theme=light] .icon{box-shadow:0 20px 50px rgba(0,0,0,.2)}
 .qrbtn:hover{opacity:1;border-color:currentColor}
 #qrov{display:flex;justify-content:center;margin-top:48px}
 #qrov .qr{margin:0!important;color:#555}
-@media(max-width:600px){.qrbtn,#qrov,.qr{display:none!important}main{min-height:100vh;min-height:100svh;padding:32px 20px 20px;justify-content:center}.icon{width:84px;height:84px;border-radius:20px}h1{font-size:38px;margin-top:14px}p.tag{font-size:16px;margin-top:8px}.badge{margin-top:12px}.btn{margin-top:20px;padding:15px 36px;font-size:18px;width:300px}.btn.lite{margin-top:10px}.links{margin-top:10px}.links .gh{margin-top:14px}footer{margin-top:24px;padding-top:0}}
+button.gh{background:none;border-top:0;border-left:0;border-right:0;font-family:inherit;cursor:pointer}.links button.gh{margin-top:14px}#qrmodal{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.65);padding:20px}#qrmodal[hidden]{display:none}#qrmodal .qr{position:relative;margin:0;padding:26px 26px 18px}#qrmodal .qr img{width:220px;height:220px;max-width:100%}#qrmodal .qr span{font-size:14px}#qrclose{position:absolute;top:6px;right:10px;border:0;background:none;font-size:26px;line-height:1;color:#666;cursor:pointer}
+#qrmodal .qr{width:min(380px,100%);padding:30px 28px 22px;text-align:center;color:#222;box-sizing:border-box;border-radius:28px}#qrmodal .qr .mic{width:64px;height:64px;border-radius:15px;display:block;margin:0 auto 10px}#qrmodal .qr h2{margin:0;font-size:26px;color:#111}#qrmodal .qr p{margin:8px 0 18px;font-size:15px;line-height:1.5;color:#555}#qrmodal .qr img:not(.mic){display:block;margin:0 auto;width:260px;height:260px;max-width:100%}#qrmodal .qr span{display:block;margin-top:12px;font-size:14px;font-weight:600;color:#333}@media(max-width:600px){#qrbtn,#qrmodal{display:none!important}}@media(max-width:600px){main{min-height:100vh;min-height:100svh;padding:32px 20px 20px;justify-content:center}.icon{width:84px;height:84px;border-radius:20px}h1{font-size:38px;margin-top:14px}p.tag{font-size:16px;margin-top:8px}.badge{margin-top:12px}.btn{margin-top:20px;padding:15px 36px;font-size:18px;width:300px}.btn.lite{margin-top:10px}.links{margin-top:10px}.links .gh{margin-top:14px}footer{margin-top:24px;padding-top:0}}
 </style></head><body><button id="theme" type="button"></button>
 <button id="lang" type="button">العربية</button>
 <main>
@@ -59,14 +60,15 @@ html[data-theme=light] .icon{box-shadow:0 20px 50px rgba(0,0,0,.2)}
 <a class="btn" id="dl" href="https://github.com/ctmhod/Routify/releases/latest"><span data-i="dl">Download for Android</span><small data-i="full">APK</small></a>
 <div class="links">
 
-<a class="gh" data-i="gh" href="https://github.com/ctmhod/Routify">View on GitHub</a>
+<a class="gh" data-i="gh" href="https://github.com/ctmhod/Routify">View on GitHub</a><button class="gh" id="qrbtn" type="button" data-i="showqr">Show QR code</button>
 </div>
-<div id="qrov"><div class="qr"><img src="qr.svg" alt="QR code to this page" width="160" height="160"><span data-i="scan">Scan to download</span></div></div>
+<div id="qrmodal" hidden><div class="qr"><button id="qrclose" type="button" aria-label="Close">&times;</button><img class="mic" src="icon.png" alt="" width="64" height="64"><h2>Routify</h2><p data-i="scan2">Scan this code with your phone camera to download Routify and install it on your Android.</p><img src="qr.svg" alt="QR code to this page" width="260" height="260"><span data-i="scan">Scan to download</span></div></div>
 <footer><span data-i="foot">No ads · Open source · Android 10+</span></footer>
 </main>
 <script>
-const T={en:{tag:"Turn an old rooted Android into a smart router. Tunnel traffic through any proxy or VPN, with per-device speed and data limits.",dl:"Download for Android",full:"APK",lite:"Download Lite version",gh:"View on GitHub",scan:"Scan to download",showqr:"Show QR code",foot:"No ads · Open source · Android 10+",badge:"Latest release",btn:"العربية",title:"Routify - Download"},
-ar:{tag:"حوّل أي جهاز أندرويد قديم مزوَّد بصلاحيات الروت إلى راوتر ذكي. مرِّر الاتصال عبر أي وكيل (بروكسي) أو VPN، مع حدود للسرعة والبيانات لكل جهاز.",dl:"تحميل للأندرويد",full:"ملف APK",lite:"تحميل النسخة الخفيفة",gh:"عرض على GitHub",scan:"امسح الرمز للتحميل",showqr:"عرض رمز QR",foot:"بلا إعلانات · مفتوح المصدر · أندرويد 10+",badge:"أحدث إصدار",btn:"English",title:"Routify - تحميل"}};
+const T={en:{tag:"Turn an old rooted Android into a smart router. Tunnel traffic through any proxy or VPN, with per-device speed and data limits.",dl:"Download for Android",full:"APK",lite:"Download Lite version",gh:"View on GitHub",scan:"Scan to download",scan2:"Scan this code with your phone camera to download Routify and install it on your Android.",showqr:"Show QR code",foot:"No ads · Open source · Android 10+",badge:"Latest release",btn:"العربية",title:"Routify - Download"},
+ar:{tag:"حوّل أي جهاز أندرويد قديم مزوَّد بصلاحيات الروت إلى راوتر ذكي. مرِّر الاتصال عبر أي وكيل (بروكسي) أو VPN، مع حدود للسرعة والبيانات لكل جهاز.",dl:"تحميل للأندرويد",full:"ملف APK",lite:"تحميل النسخة الخفيفة",gh:"عرض على GitHub",scan2:"امسح الرمز بكاميرا هاتفك لتحميل التطبيق وتثبيته على جهاز أندرويد.",scan:"امسح الرمز للتحميل",showqr:"عرض الباركود",foot:"بلا إعلانات · مفتوح المصدر · أندرويد 10+",badge:"أحدث إصدار",btn:"English",title:"Routify - تحميل"}};
+const qm=document.getElementById("qrmodal");qrbtn.onclick=()=>{qm.hidden=false};qrclose.onclick=()=>{qm.hidden=true};qm.onclick=e=>{if(e.target===qm)qm.hidden=true};document.addEventListener("keydown",e=>{if(e.key=="Escape")qm.hidden=true});
 let tagName="";
 function setLang(l){const t=T[l];document.documentElement.lang=l;document.documentElement.dir=l=="ar"?"rtl":"ltr";
  document.querySelectorAll("[data-i]").forEach(e=>e.textContent=t[e.dataset.i]);

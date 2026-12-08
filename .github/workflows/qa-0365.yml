@@ -152,17 +152,25 @@ jobs:
           adb(f'shell input swipe {W//2} {int(H*0.60)} {W//2} {int(H*0.40)} 300'); shot('01b-card-bottom'); tap_text('Ok'); time.sleep(1); shot('02-after-ok'); dump('after-ok')
           launch(); time.sleep(2); shot('03-relaunch')
           log('CARD SHOWN AGAIN AFTER RELAUNCH = '+str(any(n['t']=='Ok' for n in nodes())))
-          adb(f'shell input tap {W//4} 682'); time.sleep(3)
-          time.sleep(2); shot('04-hotspot-settings'); dump('hotspot-settings')
-          if tap_text('Network name'):
-              shot('05-name-dialog'); dump('name-dialog')
-              adb('shell input keycombination 113 29'); adb('shell input keyevent 67'); time.sleep(1)
-              shot('06-name-empty'); dump('name-empty')
-              adb('shell input keyevent 4'); time.sleep(1)
-          shot('07-after-name'); dump('after-name')
-          for lab in ['Save','Apply']:
-              if tap_text(lab): break
-          time.sleep(2); shot('08-after-save'); dump('after-save')
+          adb(f'shell input tap {W//4} 488'); time.sleep(4)
+          shot('04-repeater-config'); dump('repeater-config')
+          def clear_field(label):
+              if tap_text(label):
+                  adb('shell input keycombination 113 29'); adb('shell input keyevent 67'); time.sleep(1)
+                  adb('shell input keyevent 111'); time.sleep(1)
+                  return True
+              return False
+          log('NAME FIELD FOUND='+str(clear_field('Network name')))
+          shot('05-name-empty'); dump('name-empty')
+          for lab in ['Save','Apply','Save changes']:
+              if tap_text(lab): log('TAPPED '+lab); break
+          time.sleep(1); shot('06-after-save-empty-name'); dump('after-save-empty-name')
+          adb('shell input keyevent 4'); time.sleep(2)
+          for i,nm in enumerate(['tethering','clients','vpn','settings']):
+              nav(i); shot(f'10-tab-{nm}'); dump('tab-'+nm)
+              if nm=='settings':
+                  for k in range(4):
+                      adb(f'shell input swipe {W//2} {int(H*0.75)} {W//2} {int(H*0.25)} 300'); time.sleep(1); shot(f'11-settings-scroll{k}'); dump(f'settings-scroll{k}')
           fatal=sh("adb logcat -d | grep -E 'FATAL EXCEPTION' | head -3").strip()
           log('CRASH: '+(fatal or 'none'))
           open(f'{OUT}/logcat.txt','w').write(adb('logcat -d'))

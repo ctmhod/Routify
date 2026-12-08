@@ -212,7 +212,7 @@ fun VpnHealthRow() {
     PreferenceSwitchRow(
         icon = R.drawable.ic_route,
         title = "Keep the connection healthy",
-        summary = "Checks the server every 10 seconds and reconnects if it stalls. Keeps Wi-Fi awake while connected and pauses checks when there is no network.",
+        summary = "Watches the connection all the time and reconnects right away if it stalls. Keeps Wi-Fi awake while connected and pauses checks when there is no network.",
         checked = on,
         onCheckedChange = { XrayController.keepHealthy = it; on = it },
     )

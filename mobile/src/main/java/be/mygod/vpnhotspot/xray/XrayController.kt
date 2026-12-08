@@ -83,7 +83,7 @@ object XrayController {
         get() = prefs.getBoolean("block_on_fail", true)
         set(v) = prefs.edit().putBoolean("block_on_fail", v).apply()
 
-    /** On (default): the connection is checked every 10 s and restarted when it stalls; Wi-Fi and CPU stay awake while connected. */
+    /** On (default): the connection is watched continuously (every 2.5 s) and restarted when it stalls; Wi-Fi and CPU stay awake while connected. */
     var keepHealthy: Boolean
         get() = prefs.getBoolean("keep_healthy", true)
         set(v) = prefs.edit().putBoolean("keep_healthy", v).apply()
@@ -713,16 +713,17 @@ object XrayController {
                             } else if (bad != waitReason) { waitReason = bad; refresh() }
                         }
                     }
-                    if (keepHealthy && tick % 4 == 0 && try { File(dir, "state").readText().trim() } catch (_: Throwable) { "" } == "proxy") {
+                    if (keepHealthy && try { File(dir, "state").readText().trim() } catch (_: Throwable) { "" } == "proxy") {
                         if (!networkUp()) {
                             if (!paused) { paused = true; appendLog("Health: no network, checks paused until it is back") }
                             healthFails = 0
                         } else {
                             if (paused) { paused = false; appendLog("Health: network is back, checking again") }
                             val dead = proxyProc?.isAlive == false
-                            val bad = if (dead) "the engine stopped" else PhoneVpn.serverCheck(SOCKS_PORT)
+                            // Every 2.5 s: a tiny request. A failed one is confirmed with the full two-target check before it counts.
+                            val bad = if (dead) "the engine stopped" else PhoneVpn.quickCheck(SOCKS_PORT).let { if (it.isEmpty()) "" else PhoneVpn.serverCheck(SOCKS_PORT) }
                             healthFails = if (bad.isEmpty()) 0 else healthFails + 1
-                            if (healthFails >= (if (dead) 1 else 3)) {
+                            if (healthFails >= (if (dead) 1 else 2)) {
                                 healthFails = 0
                                 val now = android.os.SystemClock.elapsedRealtime()
                                 while (restartTimes.isNotEmpty() && now - restartTimes.first() > 600_000) restartTimes.removeFirst()

@@ -76,11 +76,15 @@ object PhoneVpn {
         return if (b.isEmpty()) "" else a
     }
 
-    private fun serverCheckOne(port: Int, connectReq: ByteArray, hostHeader: String): String {
+    /** One tiny request through the tunnel, used every couple of seconds. Give a fast answer; callers confirm a failure with [serverCheck]. */
+    fun quickCheck(port: Int): String =
+        serverCheckOne(port, byteArrayOf(5, 1, 0, 1, 1, 1, 1, 1, 0, 80), "1.1.1.1", 1500, 4000)
+
+    private fun serverCheckOne(port: Int, connectReq: ByteArray, hostHeader: String, connectMs: Int = 3000, readMs: Int = 12000): String {
         try {
             java.net.Socket().use { s ->
-                s.connect(java.net.InetSocketAddress("127.0.0.1", port), 3000)
-                s.soTimeout = 12000
+                s.connect(java.net.InetSocketAddress("127.0.0.1", port), connectMs)
+                s.soTimeout = readMs
                 val o = s.getOutputStream(); val i = s.getInputStream()
                 o.write(byteArrayOf(5, 1, 0)); o.flush()
                 val r = ByteArray(2)

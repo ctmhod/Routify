@@ -107,7 +107,7 @@ class TetheringService : NetlinkNeighbourMonitoringService() {
                     if (downstream != null && downstream.monitor && !downstream.start()) dismissIfApplicable()
                 }
                 toRemove.forEach { iface, downstream ->
-                    if (!downstream.monitor) check(downstreams.remove(iface, downstream))
+                    if (!downstream.monitor && !downstreams.remove(iface, downstream)) Timber.w("Downstream $iface was already removed")
                     downstream.stop()
                 }
                 onDownstreamsChangedLocked()

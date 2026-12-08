@@ -260,7 +260,7 @@ jobs:
           - If your phone has no root, a card now explains it once: your phone has no root, so switching tethering on or off, setting a static IP and saving hotspot settings will not work. It replaces the short pop-up message.
           - Hotspot settings now say clearly what is wrong: "Network name is missing", "Password is missing", "Password is too short" and similar short messages under the field.
           - Proofread all English text in the app: clearer wording for WPS, location, Wi-Fi Direct and configuration messages, consistent capital letters, and the joke summaries were replaced.
-          - Fixed the internet cutting out for connected devices in Repeater mode: the rules are no longer cleaned and reapplied automatically each time the network changes. "Clean/reapply routing rules" in Settings still works when you tap it, and the in-app log now notes each time it runs.
+          - Fixed the internet cutting out for connected devices in Repeater mode: the routing rules are no longer cleaned and reapplied each time the network refreshes. They are still reapplied when you change a setting (like the network name or password) or turn the VPN on or off, and when you tap \"Clean/reapply routing rules\". The in-app log notes each time it runs.
           - Includes v0.3.64: the connection watch runs all the time and reconnects faster.
           - Needs Android 10 or newer.
           - If Android says "App not installed", uninstall the older Routify first (for all users), then install this file.

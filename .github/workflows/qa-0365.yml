@@ -149,7 +149,7 @@ jobs:
               adb('shell pm grant app.routify android.permission.'+p)
           launch(); shot('01-card'); ns=dump('launch')
           log('CARD SHOWN AT LAUNCH = '+str(any(n['t']=='Ok' for n in ns)))
-          tap_text('Ok'); time.sleep(1); shot('02-after-ok'); dump('after-ok')
+          adb(f'shell input swipe {W//2} {int(H*0.60)} {W//2} {int(H*0.40)} 300'); shot('01b-card-bottom'); tap_text('Ok'); time.sleep(1); shot('02-after-ok'); dump('after-ok')
           launch(); time.sleep(2); shot('03-relaunch')
           log('CARD SHOWN AGAIN AFTER RELAUNCH = '+str(any(n['t']=='Ok' for n in nodes())))
           adb(f'shell input tap {W//4} 682'); time.sleep(3)

@@ -379,7 +379,11 @@
     <string name="wifi_error_persistent_mac">Persistent MAC is invalid</string>
     <string name="wifi_error_acs_channels">Auto channels are invalid</string>
     <string name="wifi_error_channel_width">Channel width is invalid</string>
-    <string name="no_root_title">This phone has no root</string>
+    <string name="no_root_title">Your phone is not rooted</string>
+    <string name="no_root_p1">Routify can run on a phone without root, but some of its features need root access. That means what you can do depends on whether your phone is rooted.</string>
+    <string name="no_root_p2">Without root, you can use the VPN tab to send your internet traffic through a proxy or VPN, and you can share your connection with the normal Android hotspot, the same way you always have.</string>
+    <string name="no_root_p3">With root, Routify can also switch Wi‑Fi, USB, Bluetooth and Ethernet tethering on and off for you, set a static IP, and save changes to your hotspot name, password and other settings. On a phone without root, those switches and the Save button will not work.</string>
+    <string name="no_root_p4">You will only see this message once.</string>
     <string name="no_root_ok">Ok</string>
     <string name="wifi_password_help">Pre-shared key for WPA2/WPA3 personal security. WPA2-PSK and WPA3-SAE transition passphrases must be 8–63 characters.</string>
     <!-- Android translation-index match: packages/apps/Settings/res/values/strings.xml:2614 -->
@@ -469,9 +473,5 @@
     <!-- Android translation-index match: packages/apps/Settings/res/values/strings.xml:579 -->
     <string name="wifi_save">Save</string>
 
-    <string name="error_no_root">This phone has no root. The VPN tab and the normal hotspot work. Tethering switches, static IP and saving hotspot settings need root.</string>
-    <string name="no_root_works">Works without root</string>
-    <string name="no_root_works_items">• VPN tab (proxy mode)\n• Normal hotspot</string>
-    <string name="no_root_needs">Needs root</string>
-    <string name="no_root_needs_items">• Tethering switches\n• Static IP\n• Saving hotspot settings</string>
+    <string name="error_no_root">Your phone is not rooted. The VPN tab and the normal hotspot work without root. Tethering switches, static IP and saving hotspot settings need root.</string>
 </resources>

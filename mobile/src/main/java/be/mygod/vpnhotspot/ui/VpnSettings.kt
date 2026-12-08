@@ -189,7 +189,7 @@ fun ErrorLogRow() {
         text = {
             Column {
                 Column(androidx.compose.ui.Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                    Text(if (text.isBlank()) "Nothing logged." else text.takeLast(6000))
+                    Text(if (text.isBlank()) "Nothing logged." else text.takeLast(6000), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
                 }
                 TextButton(onClick = { open = false; test = true }) { Text("Connection test (advanced)") }
             }

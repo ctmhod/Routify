@@ -337,7 +337,9 @@ class RepeaterService : Service(), CoroutineScope {
             if (android.os.SystemClock.elapsedRealtime() - began > 60_000) restarts = 0
             restarts++
             retry.value = restarts
-            if (restarts > 8) throw StartFailure("The Wi-Fi Direct group kept dropping. Turn the Repeater off and on again.")
+            // Never give up for good once it has been up: a tablet left running must come back by itself.
+            // After 8 quick failures just slow down to one try a minute and keep logging.
+            if (restarts > 8) be.mygod.vpnhotspot.util.AppLog.add("repeater", "Group keeps dropping, trying again in a minute")
             var pausedLogged = false
             while (app.getSystemService(android.net.wifi.WifiManager::class.java)?.isWifiEnabled == false) {
                 if (!pausedLogged) { pausedLogged = true; be.mygod.vpnhotspot.util.AppLog.add("repeater", "Wi-Fi is off, waiting for it before creating the group again") }
@@ -346,7 +348,7 @@ class RepeaterService : Service(), CoroutineScope {
             }
             if (pausedLogged) be.mygod.vpnhotspot.util.AppLog.add("repeater", "Wi-Fi is back")
             be.mygod.vpnhotspot.util.AppLog.add("repeater", "Group lost, creating it again (try $restarts)")
-            delay((3 * restarts).coerceAtMost(30).seconds)
+            delay((if (restarts > 8) 60 else (3 * restarts).coerceAtMost(30)).seconds)
         }
     }
 

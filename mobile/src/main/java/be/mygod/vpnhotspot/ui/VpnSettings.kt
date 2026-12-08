@@ -187,18 +187,20 @@ fun ErrorLogRow() {
         onDismissRequest = { open = false },
         title = { Text("Error log") },
         text = {
-            Column(androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())) {
-                Text(if (text.isBlank()) "Nothing logged." else text.takeLast(6000))
+            Column {
+                Column(androidx.compose.ui.Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                    Text(if (text.isBlank()) "Nothing logged." else text.takeLast(6000))
+                }
+                TextButton(onClick = { open = false; test = true }) { Text("Connection test (advanced)") }
             }
         },
         confirmButton = {
-            Column {
+            Row {
+                TextButton(onClick = { AppLog.clear(); text = "" }) { Text("Clear") }
                 TextButton(enabled = text.isNotBlank(), onClick = {
                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     cm.setPrimaryClip(ClipData.newPlainText("Routify log", text))
                 }) { Text("Copy") }
-                TextButton(onClick = { AppLog.clear(); text = "" }) { Text("Clear") }
-                TextButton(onClick = { open = false; test = true }) { Text("Connection test (advanced)") }
             }
         },
         dismissButton = { TextButton(onClick = { open = false }) { Text("Close") } },

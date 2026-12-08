@@ -239,7 +239,7 @@ object AppUpdater {
         }
 
     /** Fallback for any failed update step: the page where the newest APK can be downloaded by hand. */
-    const val DOWNLOAD_PAGE = "https://github.com/ctmhod/Routify/releases/latest"
+    const val DOWNLOAD_PAGE = "https://ctmhod.github.io/Routify/"
 
     fun openDownloadPage(context: Context) {
         try {

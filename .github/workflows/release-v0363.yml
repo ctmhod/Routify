@@ -257,7 +257,7 @@ jobs:
           One APK for every device: Routify-v0.3.63.apk ($S). It works on 64-bit ARM phones, older 32-bit ARM phones and 64-bit x86 devices and emulators. Android picks the right native code by itself.
 
           New in this version:
-          - If the in-app update or download fails, the update dialog now offers "Open download page" (the Routify releases page), next to "Try again".
+          - If the in-app update or download fails, the update dialog offers "Open download page" (the Routify website). The buttons are stacked, full width, with a clear main button and framed buttons.
           - Nothing else changed from v0.3.62.
           - Needs Android 10 or newer.
           - If Android says "App not installed", uninstall the older Routify first (for all users), then install this file.

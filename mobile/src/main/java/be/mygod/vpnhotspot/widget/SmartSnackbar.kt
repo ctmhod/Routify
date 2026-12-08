@@ -26,7 +26,7 @@ class SmartSnackbar private constructor(
         fun make(@StringRes text: Int): SmartSnackbar = make(app.getText(text))
         fun make(text: CharSequence = "") = SmartSnackbar(text)
 
-        /** No root is normal: its note goes through [NoRootNotice] (one toast, once ever). */
+        /** No root is normal: its note goes through [NoRootNotice] (one in-app card, once ever). */
         fun make(e: Throwable): SmartSnackbar {
             if (e.stackTraceToString().let { "NoShellException" in it || "Root shell is not available" in it }) {
                 return make(R.string.error_no_root)
@@ -55,8 +55,8 @@ class SmartSnackbar private constructor(
     private fun showOnMain() {
         if (text.isEmpty()) return
         if (NoRootNotice.matches(text)) {
-            // Never a snackbar: one toast on first run only.
-            NoRootNotice.once()?.let { Toast.makeText(app, it, Toast.LENGTH_LONG).show() }
+            // Never a snackbar or toast: the in-app card, once ever.
+            NoRootNotice.request()
             return
         }
         if (composeHandler?.invoke(Request(text, actionText, action)) != true) {

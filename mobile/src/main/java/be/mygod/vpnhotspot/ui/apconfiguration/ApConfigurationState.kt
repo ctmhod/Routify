@@ -238,55 +238,57 @@ class ApConfigurationState(
             if (!p2pMode && Build.VERSION.SDK_INT >= 30) {
                 SoftApConfigurationCompat.testPlatformTimeoutValidity(it)
             }
-        }?.let { return it }
+        }?.let { return context.getString(R.string.wifi_error_timeout) }
         if (checkChannels && !p2pMode && Build.VERSION.SDK_INT >= 30) try {
             SoftApConfigurationCompat.testPlatformValidity(generateChannels())
         } catch (e: Exception) {
-            return e.readableMessage
+            return context.getString(R.string.wifi_error_channel)
         }
         if (bssidEditable(macRandomization)) validateOptionalMac(bssid) {
             if (Build.VERSION.SDK_INT >= 30 && !p2pMode) SoftApConfigurationCompat.testPlatformValidity(it)
-        }?.let { return it }
+        }?.let { return context.getString(R.string.wifi_error_bssid) }
         if (maxClients.isNotEmpty()) try {
             maxClients.toInt()
         } catch (e: NumberFormatException) {
-            return e.readableMessage
+            return context.getString(R.string.wifi_error_max_clients)
         }
         if (Build.VERSION.SDK_INT >= 30) {
             val blocked = try {
                 parseMacList(blockedList).toSet()
             } catch (e: IllegalArgumentException) {
-                return e.readableMessage
+                return context.getString(R.string.wifi_error_blocked_list)
             }
             try {
                 for (mac in parseMacList(allowedList)) {
                     require(mac !in blocked) { context.getString(R.string.wifi_client_lists_overlap_error) }
                 }
             } catch (e: IllegalArgumentException) {
-                return e.readableMessage
+                return if (e.message == context.getString(R.string.wifi_client_lists_overlap_error)) {
+                    e.message
+                } else context.getString(R.string.wifi_error_allowed_list)
             }
         }
         validateOptionalLong(
             bridgedTimeout,
             SoftApConfigurationCompat::testPlatformBridgedTimeoutValidity,
-        )?.let { return it }
+        )?.let { return context.getString(R.string.wifi_error_bridged_timeout) }
         if (Build.VERSION.SDK_INT >= 33) try {
             val elements = VendorElements.deserialize(vendorElements)
             if (!p2pMode) SoftApConfigurationCompat.testPlatformValidity(elements)
         } catch (e: Exception) {
-            return e.readableMessage
+            return context.getString(R.string.wifi_error_vendor_elements)
         }
         if (vendorDataEditable) try {
             VendorData.deserialize(vendorData, context)
         } catch (e: Exception) {
-            return e.readableMessage
+            return context.getString(R.string.wifi_error_vendor_data)
         }
-        validateOptionalMac(persistentRandomizedMac)?.let { return it }
+        validateOptionalMac(persistentRandomizedMac)?.let { return context.getString(R.string.wifi_error_persistent_mac) }
         if (!p2pMode && Build.VERSION.SDK_INT >= 33) {
-            validateAcsChannels(SoftApConfiguration.BAND_2GHZ, acs2g)?.let { return it }
-            validateAcsChannels(SoftApConfiguration.BAND_5GHZ, acs5g)?.let { return it }
-            validateAcsChannels(SoftApConfiguration.BAND_6GHZ, acs6g)?.let { return it }
-            maxChannelBandwidthError?.let { return it }
+            validateAcsChannels(SoftApConfiguration.BAND_2GHZ, acs2g)?.let { return context.getString(R.string.wifi_error_acs_channels) }
+            validateAcsChannels(SoftApConfiguration.BAND_5GHZ, acs5g)?.let { return context.getString(R.string.wifi_error_acs_channels) }
+            validateAcsChannels(SoftApConfiguration.BAND_6GHZ, acs6g)?.let { return context.getString(R.string.wifi_error_acs_channels) }
+            maxChannelBandwidthError?.let { return context.getString(R.string.wifi_error_channel_width) }
         }
         return null
     }
@@ -294,7 +296,7 @@ class ApConfigurationState(
     fun generateConfig(requirePassword: Boolean = true, full: Boolean = true): SoftApConfigurationCompat {
         if (requirePassword) passwordError(password)?.let { throw IllegalArgumentException(it) }
         val parsedSsid = if (hexSsid) WifiSsidCompat.fromHex(ssid) else WifiSsidCompat.fromUtf8Text(ssid)
-        require((parsedSsid?.bytes?.size ?: 0) in 1..32) { app.getString(R.string.wifi_ssid) }
+        require((parsedSsid?.bytes?.size ?: 0) in 1..32) { ssidError(ssid, hexSsid) ?: app.getString(R.string.wifi_ssid_missing) }
         return base.copy(
             ssid = parsedSsid,
             passphrase = password.ifEmpty { null },
@@ -381,7 +383,11 @@ class ApConfigurationState(
 
     fun ssidError(value: String, hex: Boolean, context: Context = app): String? = try {
         val size = (if (hex) WifiSsidCompat.fromHex(value) else WifiSsidCompat.fromUtf8Text(value))?.bytes?.size ?: 0
-        if (size in 1..32) null else context.getString(R.string.wifi_ssid)
+        when {
+            size == 0 -> context.getString(R.string.wifi_ssid_missing)
+            size > 32 -> context.getString(R.string.wifi_ssid_too_long)
+            else -> null
+        }
     } catch (e: IllegalArgumentException) {
         e.readableMessage
     }
@@ -393,7 +399,12 @@ class ApConfigurationState(
             SoftApConfiguration.SECURITY_TYPE_WPA3_OWE -> null
             SoftApConfiguration.SECURITY_TYPE_WPA2_PSK,
             SoftApConfiguration.SECURITY_TYPE_WPA3_SAE_TRANSITION -> {
-                if (value.length in 8..63) null else context.getString(R.string.wifi_password_error_length)
+                when {
+                    value.isEmpty() -> context.getString(R.string.wifi_password_error_required)
+                    value.length < 8 -> context.getString(R.string.wifi_password_error_short)
+                    value.length > 63 -> context.getString(R.string.wifi_password_error_long)
+                    else -> null
+                }
             }
             else -> if (value.isNotEmpty()) null else context.getString(R.string.wifi_password_error_required)
         }

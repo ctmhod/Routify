@@ -362,8 +362,25 @@
     <string name="wifi_password_show">Show password</string>
     <!-- Android translation-index match: packages/apps/TvSettings/Settings/res/values/widget-strings.xml:19 -->
     <string name="wifi_password_hide">Hide password</string>
-    <string name="wifi_password_error_required">Password is required</string>
-    <string name="wifi_password_error_length">Password must be 8–63 characters</string>
+    <string name="wifi_password_error_required">Password is missing</string>
+    <string name="wifi_password_error_short">Password is too short</string>
+    <string name="wifi_password_error_long">Password is too long</string>
+    <string name="wifi_ssid_missing">Network name is missing</string>
+    <string name="wifi_ssid_too_long">Network name is too long</string>
+    <string name="wifi_error_timeout">Timeout is invalid</string>
+    <string name="wifi_error_channel">Channel is invalid</string>
+    <string name="wifi_error_bssid">BSSID is invalid</string>
+    <string name="wifi_error_max_clients">Max clients is invalid</string>
+    <string name="wifi_error_blocked_list">Blocked list is invalid</string>
+    <string name="wifi_error_allowed_list">Allowed list is invalid</string>
+    <string name="wifi_error_bridged_timeout">Bridged timeout is invalid</string>
+    <string name="wifi_error_vendor_elements">Vendor elements are invalid</string>
+    <string name="wifi_error_vendor_data">Vendor data is invalid</string>
+    <string name="wifi_error_persistent_mac">Persistent MAC is invalid</string>
+    <string name="wifi_error_acs_channels">Auto channels are invalid</string>
+    <string name="wifi_error_channel_width">Channel width is invalid</string>
+    <string name="no_root_title">This phone has no root</string>
+    <string name="no_root_ok">Ok</string>
     <string name="wifi_password_help">Pre-shared key for WPA2/WPA3 personal security. WPA2-PSK and WPA3-SAE transition passphrases must be 8–63 characters.</string>
     <!-- Android translation-index match: packages/apps/Settings/res/values/strings.xml:2614 -->
     <string name="wifi_hotspot_auto_off">Turn off hotspot automatically</string>
@@ -452,5 +469,12 @@
     <!-- Android translation-index match: packages/apps/Settings/res/values/strings.xml:579 -->
     <string name="wifi_save">Save</string>
 
-    <string name="error_no_root">This part needs root. Without root, the VPN tab (proxy mode) and the normal hotspot still work.</string>
+    <string name="error_no_root">This phone has no root. The VPN tab and the normal hotspot work. Tethering switches, static IP and saving hotspot settings need root.</string>
+    <string name="no_root_works">Works without root</string>
+    <string name="no_root_works_items">• VPN tab (proxy mode)
+• Normal hotspot</string>
+    <string name="no_root_needs">Needs root</string>
+    <string name="no_root_needs_items">• Tethering switches
+• Static IP
+• Saving hotspot settings</string>
 </resources>

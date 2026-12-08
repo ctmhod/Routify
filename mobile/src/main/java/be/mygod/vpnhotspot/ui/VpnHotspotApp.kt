@@ -128,6 +128,7 @@ fun VpnHotspotApp(clientViewModel: ClientViewModel) {
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
     SmartSnackbarBridge(snackbarHostState)
+    NoRootCard()
     var snackbarStartPadding by remember { mutableStateOf(0.dp) }
     var snackbarBottomPadding by remember { mutableStateOf(0.dp) }
     var savedApSession by rememberSaveable { mutableStateOf<ApConfigurationSession?>(null) }

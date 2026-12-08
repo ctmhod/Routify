@@ -424,7 +424,25 @@ fun UpdateRow() {
                         } else {
                             Text("To install the update, allow Routify to install other apps. Open Settings?")
                         }
-                        is UpdateState.Failed -> Text(st.message)
+                        is UpdateState.Failed -> {
+                            Text(st.message)
+                            val frame = androidx.compose.foundation.BorderStroke(1.dp, androidx.compose.material3.MaterialTheme.colorScheme.outline)
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = { AppUpdater.openDownloadPage(context) },
+                                modifier = Modifier.fillMaxWidth(),
+                                border = androidx.compose.foundation.BorderStroke(2.dp, androidx.compose.material3.MaterialTheme.colorScheme.primary),
+                            ) { Text("Open download page", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = { UpdateController.check(context) },
+                                modifier = Modifier.fillMaxWidth(),
+                                border = frame,
+                            ) { Text("Try again") }
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = { UpdateController.open.value = false },
+                                modifier = Modifier.fillMaxWidth(),
+                                border = frame,
+                            ) { Text("Close") }
+                        }
                     }
                 }
             },
@@ -438,18 +456,17 @@ fun UpdateRow() {
                             TextButton(onClick = { UpdateController.tryInstall(context, st.file, st.tag) }) { Text("Install") }
                         }
                     }
-                    is UpdateState.Failed -> Column {
-                        TextButton(onClick = { AppUpdater.openDownloadPage(context) }) { Text("Open download page") }
-                        TextButton(onClick = { UpdateController.check(context) }) { Text("Try again") }
-                    }
+                    is UpdateState.Failed -> {}
                     else -> {}
                 }
             },
-            dismissButton = {
+            dismissButton = if (s is UpdateState.Failed) null else {
+                {
                 if (s is UpdateState.Downloading) {
                     TextButton(onClick = { UpdateController.cancel(context) }) { Text("Cancel") }
                 } else TextButton(onClick = { UpdateController.open.value = false }) {
                     Text(if (s is UpdateState.Ready && !AppUpdater.canInstall(context)) "Cancel" else "Close")
+                }
                 }
             },
         )

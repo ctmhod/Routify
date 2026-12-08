@@ -65,6 +65,11 @@ def nav(i):
 def launch():
     adb('shell am force-stop app.routify')
     adb('shell monkey -p app.routify -c android.intent.category.LAUNCHER 1'); time.sleep(9)
+CARD = []
+def dismiss_card():
+    # the one-time "Your phone is not rooted" card: note that it showed, then tap Ok
+    if 'Your phone is not rooted' in texts():
+        CARD.append(1); tap('Ok')
 def pids():
     return adb('shell pidof app.routify').strip()
 def seed(phone, link):
@@ -119,6 +124,17 @@ check('libxray.so runs on this device', v.startswith('Xray'), v)
 unroot()
 launch()
 check('app starts and stays alive', bool(pids()), pids())
+shot('0-no-root-card')
+HAS_SU = bool(adb('shell which su').strip())
+log('su on this emulator: ' + str(HAS_SU))
+if HAS_SU:
+    log('SKIP no-root card checks: this emulator image has su (card is covered by the Play-image run)')
+    dismiss_card()
+else:
+    check('no-root card is shown once on first launch', 'Your phone is not rooted' in texts() and any(x.startswith('Your phone does not have root access') for x in texts()), ' | '.join(texts()[:4]))
+    dismiss_card()
+    launch()
+    check('no-root card does not come back after relaunch', 'Your phone is not rooted' not in texts())
 for i, n in enumerate(['tethering', 'clients', 'vpn', 'settings']):
     nav(i); time.sleep(2); shot(f'{i}-{n}')
     log(f'TAB {n}: ' + ' | '.join(texts()[:14]))
@@ -144,7 +160,7 @@ for t_, d_, xy_ in nodes():
         adb(f'shell input tap {xy_[0]} {xy_[1]}'); time.sleep(1.5); break
 shot('save-tap-empty-name')
 log('SAVE EMPTY: ' + ' | '.join(texts()[-6:]))
-check('Save with empty name explains what is missing', texts().count('Network name') >= 3)
+check('Save with empty name explains what is missing', 'Network name is missing' in texts(), ' | '.join(texts()[:8]))
 time.sleep(5)
 # fill the network name so Save becomes usable, tap it: without root the phone must get a clear message
 for t_, d_, xy_ in nodes():
@@ -164,7 +180,7 @@ check('Save without root shows a clear message', any(('root shell is not availab
 adb('shell am force-stop app.routify')
 # proxy mode: xray core must start
 seed(False, LINK)
-adb('shell monkey -p app.routify -c android.intent.category.LAUNCHER 1'); time.sleep(9); nav(2); time.sleep(2)
+adb('shell monkey -p app.routify -c android.intent.category.LAUNCHER 1'); time.sleep(9); dismiss_card(); nav(2); time.sleep(2)
 shot('proxy-before-connect')
 ok = tap('Connect'); log('tapped Connect: ' + str(ok)); time.sleep(14)
 shot('proxy-connected')
@@ -177,7 +193,7 @@ tap('Disconnect'); time.sleep(3)
 # device VPN mode: loads hev-socks5-tunnel through JNI
 seed(True, LINK)
 adb('logcat -c')
-adb('shell monkey -p app.routify -c android.intent.category.LAUNCHER 1'); time.sleep(9); nav(2); time.sleep(2)
+adb('shell monkey -p app.routify -c android.intent.category.LAUNCHER 1'); time.sleep(9); dismiss_card(); nav(2); time.sleep(2)
 tap('Connect'); time.sleep(5)
 shot('vpn-consent')
 for lab in ['OK', 'Allow']:

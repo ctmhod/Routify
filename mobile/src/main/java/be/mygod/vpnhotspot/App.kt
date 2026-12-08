@@ -93,6 +93,24 @@ class App : Application() {
                 if (first) first = false else RoutingManager.requestAutoClean()
             }
         }
+        // After a real outage ends (the internet was gone for a while and came back, e.g. a power cut), reapply once.
+        autoCleanOn {
+            var wasUp = false
+            var downSince = 0L
+            be.mygod.vpnhotspot.net.monitor.Upstreams.fallback.collect { upstream ->
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (upstream == null) {
+                    if (wasUp) { wasUp = false; downSince = now }
+                } else {
+                    if (!wasUp && downSince != 0L && now - downSince >= 15_000L) {
+                        be.mygod.vpnhotspot.util.AppLog.add("routing", "Internet is back after ${(now - downSince) / 1000}s, reapplying routing rules")
+                        RoutingManager.requestAutoClean()
+                    }
+                    wasUp = true
+                    downSince = 0L
+                }
+            }
+        }
         // Bookkeeping keys written on every limits tick are not settings changes.
         val autoCleanIgnored = setOf("routify.limits.usage", "routify.acct.totals")
         pref.registerOnSharedPreferenceChangeListener { _, key ->

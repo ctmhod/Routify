@@ -378,6 +378,12 @@ class RepeaterService : Service(), CoroutineScope {
     private fun initializeChannel() {
         if (destroyed) return
         channel = null
+        if (Services.p2p == null) {
+            // A device without Wi-Fi Direct must not take the whole app down with it.
+            be.mygod.vpnhotspot.util.AppLog.add("repeater", "Wi-Fi Direct is not available on this device")
+            stopSelf()
+            return
+        }
         try {
             // WifiP2pManager.Channel uses AsyncChannel which is leaky, prevent holding onto the Context
             val ref = WeakReference(this)
@@ -471,7 +477,13 @@ class RepeaterService : Service(), CoroutineScope {
                 createGroup(channel)
             }
         }
-        val routing = RoutingManager.LocalOnly(this, initialGroup.`interface`!!)
+        val iface = initialGroup.`interface`
+        if (iface.isNullOrEmpty()) {
+            // Never crash on this: Android sometimes reports a group before it has an interface name.
+            be.mygod.vpnhotspot.util.AppLog.add("repeater", "The group came up without an interface name; trying again")
+            throw GroupNotReady()
+        }
+        val routing = RoutingManager.LocalOnly(this, iface)
         check(routing.start())
         try {
             timeoutMonitor = if (isAutoShutdownEnabled) {
@@ -706,8 +718,21 @@ class RepeaterService : Service(), CoroutineScope {
             be.mygod.vpnhotspot.util.AppLog.add("repeater", "Android did not answer the group request in 30 s")
             WifiP2pManager.ERROR
         } else answer.getOrNull()
-        if (reason != null) throw StartFailure(formatReason(R.string.repeater_create_group_failure, reason),
-                reason = reason, showWifiEnable = reason == WifiP2pManager.BUSY)
+        if (reason != null) {
+            // Some phones answer "failed" (for example "failed to join group") and then bring the group up anyway a
+            // moment later. Do not show a failure the user has to ignore: wait a few seconds and carry on if it came up.
+            repeat(6) {
+                kotlinx.coroutines.delay(1000)
+                val up = try { p2pManager.requestGroupInfo(channel) } catch (_: Throwable) { null }
+                if (up != null && up.isGroupOwner && !up.`interface`.isNullOrEmpty()) {
+                    be.mygod.vpnhotspot.util.AppLog.add("repeater",
+                        "Android reported a failure but the group came up anyway; carrying on")
+                    return
+                }
+            }
+            throw StartFailure(formatReason(R.string.repeater_create_group_failure, reason),
+                    reason = reason, showWifiEnable = reason == WifiP2pManager.BUSY)
+        }
     }
 
     /**

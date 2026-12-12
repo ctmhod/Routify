@@ -27,6 +27,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -259,6 +260,15 @@ fun TetheringScreen(
             preferenceGroup(key = "wifi_sharing") {
                 if (showRepeater) {
                     val active = repeaterActive == true
+                    // The group details usually arrive a moment after the switch flips. Do not flash "Starting the group..."
+                    // for that moment: show it only when starting really takes a while (or when a retry is happening).
+                    val startingForAWhile by produceState(false, active, repeaterGroup, repeaterRetry) {
+                        value = false
+                        if (active && repeaterGroup == null) {
+                            kotlinx.coroutines.delay(3000)
+                            value = true
+                        }
+                    }
                     val toggleRepeater: () -> Unit = {
                         if (active) onStopRepeater() else BatteryAsk.gate(context) {
                             startRepeater(if (Build.VERSION.SDK_INT >= 33) {
@@ -273,11 +283,16 @@ fun TetheringScreen(
                             summary = if (active && repeaterGroup == null) {
                                 // The group details can arrive late. If Android already lists the Wi-Fi Direct interface as a hotspot, say it is running.
                                 val p2p = tetherStates.localOnly.firstOrNull { it.startsWith("p2p") }
-                                AnnotatedString(if (p2p != null) "Running on $p2p. Waiting for the connection details." else
-                                    if (repeaterRetry > 0) "Starting the group... Trying again (try $repeaterRetry of 8)." else
-                                    "Starting the group... It is created again by itself if it drops.")
+                                when {
+                                    p2p != null -> AnnotatedString("Running on $p2p. Waiting for the connection details.")
+                                    repeaterRetry > 0 -> AnnotatedString("Starting the group... Trying again (try $repeaterRetry of 8).")
+                                    startingForAWhile -> AnnotatedString("Starting the group... It is created again by itself if it drops.")
+                                    else -> null
+                                }
                             } else repeaterSummary(context, repeaterGroup, ifaceLookup, linkStyles),
                             checked = active,
+                            // A moving circle while the group is being created, so it never looks stuck.
+                            busy = active && repeaterGroup == null,
                             onClick = onConfigureRepeater,
                             onCheckedChange = toggleRepeater,
                         )
@@ -617,6 +632,7 @@ private fun TetheringRow(
     checked: Boolean,
     enabled: Boolean = true,
     switchEnabled: Boolean = enabled,
+    busy: Boolean = false,
     onClick: () -> Unit,
     onCheckedChange: (() -> Unit)? = null,
 ) {
@@ -645,6 +661,10 @@ private fun TetheringRow(
             summaryContent = summaryContent,
             enabled = enabled,
             trailing = {
+                if (busy) CircularProgressIndicator(
+                    modifier = Modifier.padding(end = 12.dp).size(20.dp),
+                    strokeWidth = 2.dp,
+                )
                 PreferenceSplitSwitch(
                     label = title,
                     checked = checked,

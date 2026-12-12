@@ -37,6 +37,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.DEBUG_PROPERTY_NAME
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.DEBUG_PROPERTY_VALUE_ON
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
 import timber.log.Timber
@@ -118,6 +119,31 @@ class App : Application() {
                 RoutingManager.requestAutoClean()
             } catch (e: Throwable) {
                 Timber.w(e, "Auto clean request failed")
+            }
+        }
+        watchSharingForLimits()
+    }
+
+    /**
+     * Keeps counting and limiting the connected devices whenever something is shared, with the VPN on or off.
+     * This used to start only when the VPN connected or when the Clients tab was opened, so with the VPN off a single
+     * device could download at full speed and take the whole link with no limit applied to it.
+     */
+    @OptIn(DelicateCoroutinesApi::class)
+    private fun watchSharingForLimits() {
+        GlobalScope.launch(Dispatchers.Default) {
+            while (true) {
+                try {
+                    be.mygod.vpnhotspot.net.TetherStates.flow.collect { states ->
+                        if (states.tethered.isNotEmpty() || states.localOnly.isNotEmpty())
+                            be.mygod.vpnhotspot.limits.LimitsEnforcer.ensureRunning()
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    Timber.w(e)
+                }
+                kotlinx.coroutines.delay(60_000)   // the flow ended on its own: start it again a minute later
             }
         }
     }

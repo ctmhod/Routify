@@ -7,9 +7,13 @@ import be.mygod.vpnhotspot.App.Companion.app
 import be.mygod.vpnhotspot.limits.RunShell
 import be.mygod.vpnhotspot.root.RootManager
 import dalvik.system.BaseDexClassLoader
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -42,6 +46,32 @@ object XrayController {
     private val _running = MutableStateFlow(false)
     val message: StateFlow<String> get() = _message
     private val _message = MutableStateFlow("Stopped")
+
+    /**
+     * True while a Connect or Disconnect is being carried out. Owned here, not by the VPN page, so changing tabs does
+     * not cancel the work halfway (that used to leave the button grey with nothing happening) and the button shows the
+     * real state when the page comes back.
+     */
+    private val _busy = MutableStateFlow(false)
+    val busy: StateFlow<Boolean> get() = _busy
+    private val busyCount = java.util.concurrent.atomic.AtomicInteger(0)
+    private val opScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    fun launchOp(block: suspend () -> Unit): Job = opScope.launch {
+        busyCount.incrementAndGet()
+        _busy.value = true
+        try {
+            block()
+        } finally {
+            if (busyCount.decrementAndGet() <= 0) {
+                busyCount.set(0)
+                _busy.value = false
+            }
+        }
+    }
+
+    /** A short line on the VPN page, so a long step never looks like nothing happened. */
+    fun showMessage(text: String) { _message.value = text }
 
     private val dir get() = app.getDir("xray", Context.MODE_PRIVATE)
     private val prefs get() = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).also {
@@ -195,7 +225,10 @@ object XrayController {
             }
             if (bad.isNotEmpty()) return bad to logExcerpt("test.log")
             val inf1 = StringBuilder(); val inf2 = StringBuilder()
-            val dom = PhoneVpn.socksFetch(TEST_PORT, "connectivitycheck.gstatic.com", "/generate_204", 1, inf1, 30000)
+            // Quick trials are the ones Connect runs in the background: keep each one short so a dead server cannot
+            // hold the page for half a minute.
+            val dom = PhoneVpn.socksFetch(TEST_PORT, "connectivitycheck.gstatic.com", "/generate_204", 1, inf1,
+                if (quick) 10_000 else 30_000)
             if (quick) { lastInfo = "by name ${if (dom.isEmpty()) "OK" else "FAILED ($dom)"}"; return (if (dom.isNotEmpty()) "web request by name failed: $dom" else "") to logExcerpt("test.log") }
             val big = PhoneVpn.socksFetch(TEST_PORT, "speed.cloudflare.com", "/__down?bytes=100000", 30000, inf2, 45000)
             lastInfo = "by name ${if (dom.isEmpty()) "OK" else "FAILED ($dom)"}; download of 30 KB ${if (big.isEmpty()) "OK" else "FAILED ($big)"} ($inf2)"
@@ -334,10 +367,16 @@ object XrayController {
      * Before connecting: sends a real request through the saved settings. If that gets no data back, tries multiplexing off, ALPN and
      * fingerprint changes and returns the first variant that works (the caller saves it). Returns [server] unchanged when it already works
      * or when nothing works.
+     *
+     * The whole check is capped: a dead server used to make Connect sit there for minutes with nothing on screen. A
+     * link that passed the check in the last few hours skips it entirely, so reconnecting is instant.
      */
     suspend fun autoFix(server: XrayServer): XrayServer = withContext(Dispatchers.IO) {
         try {
+            if (recentlyVerified(server)) return@withContext server
             val lib = prepareBinary() ?: return@withContext server
+            _message.value = "Checking the server..."
+            val began = android.os.SystemClock.elapsedRealtime()
             val list = mutableListOf<Pair<String, XrayServer>>("as saved" to server)
             if (server.network == "ws" && server.security == "tls" && server.alpn != "http/1.1") list += "ALPN http/1.1" to server.copy(alpn = "http/1.1")
             if (server.mux) list += "multiplexing off" to server.copy(mux = false)
@@ -347,9 +386,14 @@ object XrayController {
                 list += "fingerprint go" to server.copy(fingerprint = "go", mux = false)
             }
             for ((label, v) in list) {
+                if (android.os.SystemClock.elapsedRealtime() - began > AUTOFIX_BUDGET_MS) {
+                    appendLog("Auto-check: no time left, connecting with the saved settings")
+                    break
+                }
                 lastInfo = ""
                 val (bad, _) = try { trial(v, lib, quick = true) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { "error ${e.javaClass.simpleName}" to "" }
                 if (bad.isEmpty()) {
+                    markVerified(v)
                     if (label != "as saved") appendLog("Auto-check: the saved settings got no data back, but \"$label\" works. Using and saving it.")
                     else appendLog("Auto-check: the saved settings work.")
                     return@withContext v
@@ -360,6 +404,21 @@ object XrayController {
             server
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { server }
     }
+
+    /** How long the pre-connect server check may take in total before Connect stops waiting for it. */
+    private const val AUTOFIX_BUDGET_MS = 35_000L
+    /** A link that passed the check this recently is trusted, so Connect does not check it again. */
+    private const val AUTOFIX_TRUST_MS = 6 * 60 * 60 * 1000L
+
+    private fun verifiedKey(server: XrayServer) = "verified:" + Integer.toHexString(server.toLink().hashCode())
+
+    private fun recentlyVerified(server: XrayServer) = try {
+        System.currentTimeMillis() - prefs.getLong(verifiedKey(server), 0L) < AUTOFIX_TRUST_MS
+    } catch (_: Throwable) { false }
+
+    private fun markVerified(server: XrayServer) = try {
+        prefs.edit().putLong(verifiedKey(server), System.currentTimeMillis()).apply()
+    } catch (_: Throwable) { }
 
     /** Last error lines of an Xray log, with ids and links hidden, for the error log. */
     fun logExcerpt(name: String): String = try {
@@ -601,6 +660,7 @@ object XrayController {
         try {
             val lib = withContext(Dispatchers.IO) { prepareBinary() }
             if (lib == null) { _message.value = "Xray engine missing from this build"; return }
+            _message.value = "Starting..."
             stopProxyProcess()
             val resolved = withContext(Dispatchers.IO) { pinIfNeeded(resolve(server)) }
             lastResolved = resolved
@@ -923,6 +983,7 @@ object XrayController {
     }
 
     suspend fun stop() {
+        _message.value = "Disconnecting..."
         PhoneVpn.stop()
         stopPhoneEngine()
         val st = File(dir, "state").takeIf { it.exists() }?.readText()?.trim()

@@ -21,13 +21,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import be.mygod.vpnhotspot.xray.PhoneVpn
 import be.mygod.vpnhotspot.xray.XrayController
 import be.mygod.vpnhotspot.xray.XrayServer
-import kotlinx.coroutines.launch
 
 /** VPN tab: paste a vless:// or vmess:// link, pick a server, connect. [hotspotIfaces] are the active hotspot interfaces. */
 @Composable
 fun VpnScreen(hotspotIfaces: Collection<String>) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var links by remember { mutableStateOf(XrayController.savedLinks()) }
@@ -39,7 +37,7 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
     var allow by remember { mutableStateOf(false) }
     var afterConsent by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
     var awaitingServer by rememberSaveable { mutableIntStateOf(-1) }   // survives the screen being recreated while Android's prompt is up
-    var connecting by remember { mutableStateOf(false) }
+    val busy by XrayController.busy.collectAsState()
     var resume by remember { mutableStateOf<Pair<Int, Boolean>?>(null) }
     val vpnConsent = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val next = afterConsent; afterConsent = null
@@ -102,35 +100,44 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
     LaunchedEffect(resume) {
         val r = resume ?: return@LaunchedEffect
         resume = null
-        connecting = true
-        try { XrayController.parsedServer(r.first)?.let { runConnect(it, r.second) } } finally { connecting = false }
+        XrayController.launchOp { XrayController.parsedServer(r.first)?.let { runConnect(it, r.second) } }
     }
     // Connect to [server], asking for Android's VPN permission first when this device should join the VPN.
+    // The caller runs this inside XrayController.launchOp, so the button stays disabled while it works and changing
+    // tabs does not cancel it.
     suspend fun connectWithConsent(server: XrayServer) {
         try {
             // The Android VPN permission comes first, before anything is applied or connected.
             val ask = try { if (XrayController.phoneVpn) PhoneVpn.consentIntent(context) else null } catch (e: Throwable) {
                 XrayController.appendLog("VPN permission check failed: ${e.javaClass.simpleName}"); null }
             if (ask != null) {
-                val mine: (Boolean) -> Unit = { granted -> scope.launch { connecting = true; try { runConnect(server, granted); addresses = XrayController.hotspotAddresses(); logText = XrayController.crashLog() + XrayController.readLog() } finally { connecting = false } } }
+                val mine: (Boolean) -> Unit = { granted -> XrayController.launchOp {
+                    runConnect(server, granted)
+                    addresses = XrayController.hotspotAddresses()
+                    logText = XrayController.crashLog() + XrayController.readLog()
+                } }
                 afterConsent = mine
                 awaitingServer = selected
-                connecting = true
+                XrayController.showMessage("Waiting for Android's VPN permission...")
+                var promptShown = true
                 try { vpnConsent.launch(ask) } catch (e: Throwable) {
+                    promptShown = false
                     XrayController.appendLog("VPN permission prompt could not open: ${e.javaClass.simpleName}")
                     afterConsent = null; awaitingServer = -1
                     PhoneVpn.setStatus("Android could not show the VPN permission prompt. Sharing works; this device is not on the VPN.")
-                    try { runConnect(server, false) } finally { connecting = false }
+                    runConnect(server, false)
                 }
                 // If no answer comes (prompt never shown or lost), carry on without the phone VPN instead of hanging.
-                kotlinx.coroutines.delay(60_000)
-                if (afterConsent === mine) {
-                    afterConsent = null; awaitingServer = -1
-                    XrayController.appendLog("VPN permission: no answer in 60 s, connecting without the phone VPN")
-                    PhoneVpn.setStatus("Android did not answer the VPN permission prompt. Sharing works; tap Connect again to retry the VPN for this device.")
-                    mine(false)
+                if (promptShown) {
+                    kotlinx.coroutines.delay(20_000)
+                    if (afterConsent === mine) {
+                        afterConsent = null; awaitingServer = -1
+                        XrayController.appendLog("VPN permission: no answer in 20 s, connecting without the phone VPN")
+                        PhoneVpn.setStatus("Android did not answer the VPN permission prompt. Sharing works; tap Connect again to retry the VPN for this device.")
+                        mine(false)
+                    }
                 }
-            } else { connecting = true; try { runConnect(server, true) } finally { connecting = false } }
+            } else runConnect(server, true)
             addresses = XrayController.hotspotAddresses()
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -146,7 +153,7 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
             XrayController.saveLinks(links)
             editing = null
             // Saving the server in use reconnects the VPN with the new settings.
-            if (running && ei == selected) scope.launch {
+            if (running && ei == selected) XrayController.launchOp {
                 try {
                     XrayController.wantConnected = false
                     XrayController.stop()
@@ -184,13 +191,17 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
                         if (phoneStatus.isNotEmpty()) Text(phoneStatus, style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Button(enabled = !connecting && (running || servers.getOrNull(selected) != null), onClick = {
-                        scope.launch {
+                    if (busy) CircularProgressIndicator(
+                        modifier = Modifier.padding(end = 12.dp).size(20.dp),
+                        strokeWidth = 2.dp,
+                    )
+                    Button(enabled = !busy && (running || servers.getOrNull(selected) != null), onClick = {
+                        XrayController.launchOp {
                             try {
                                 if (running) {
                                     XrayController.wantConnected = false; XrayController.stop()
                                     addresses = XrayController.hotspotAddresses()
-                                } else servers.getOrNull(selected)?.let { server -> connectWithConsent(server); return@launch }
+                                } else servers.getOrNull(selected)?.let { server -> connectWithConsent(server); return@launchOp }
                             } catch (e: kotlinx.coroutines.CancellationException) {
                                 throw e
                             } catch (e: Throwable) {

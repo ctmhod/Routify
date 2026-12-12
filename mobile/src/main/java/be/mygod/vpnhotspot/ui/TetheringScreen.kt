@@ -239,6 +239,15 @@ fun TetheringScreen(
         launcher::launch
     }
     val showRepeater = inspectionMode || Services.p2p != null
+    // The group details usually arrive a moment after the switch flips. Do not flash "Starting the group..." for that
+    // moment: show it only when starting really takes a while, or when the repeater is retrying.
+    val repeaterStartingForAWhile by produceState(false, repeaterActive, repeaterGroup, repeaterRetry) {
+        value = false
+        if (repeaterActive == true && repeaterGroup == null) {
+            kotlinx.coroutines.delay(3000)
+            value = true
+        }
+    }
     val showBluetooth = inspectionMode || (context.packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH) &&
             bluetoothTethering != null)
     val bluetoothActive = remember(showBluetooth, bluetoothTethering, bluetoothVersion, tetherStates.tethered) {
@@ -260,15 +269,6 @@ fun TetheringScreen(
             preferenceGroup(key = "wifi_sharing") {
                 if (showRepeater) {
                     val active = repeaterActive == true
-                    // The group details usually arrive a moment after the switch flips. Do not flash "Starting the group..."
-                    // for that moment: show it only when starting really takes a while (or when a retry is happening).
-                    val startingForAWhile by produceState(false, active, repeaterGroup, repeaterRetry) {
-                        value = false
-                        if (active && repeaterGroup == null) {
-                            kotlinx.coroutines.delay(3000)
-                            value = true
-                        }
-                    }
                     val toggleRepeater: () -> Unit = {
                         if (active) onStopRepeater() else BatteryAsk.gate(context) {
                             startRepeater(if (Build.VERSION.SDK_INT >= 33) {
@@ -286,7 +286,7 @@ fun TetheringScreen(
                                 when {
                                     p2p != null -> AnnotatedString("Running on $p2p. Waiting for the connection details.")
                                     repeaterRetry > 0 -> AnnotatedString("Starting the group... Trying again (try $repeaterRetry of 8).")
-                                    startingForAWhile -> AnnotatedString("Starting the group... It is created again by itself if it drops.")
+                                    repeaterStartingForAWhile -> AnnotatedString("Starting the group... It is created again by itself if it drops.")
                                     else -> null
                                 }
                             } else repeaterSummary(context, repeaterGroup, ifaceLookup, linkStyles),

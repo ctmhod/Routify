@@ -270,16 +270,17 @@ fun TetheringScreen(
                         TetheringRow(
                             icon = R.drawable.ic_router,
                             title = stringResource(R.string.title_repeater),
-                            // The row keeps the same height and the same controls while the group is being created:
-                            // the moving circle is the whole progress indicator, and text only appears when the
-                            // repeater has to try again (a real failure worth reading).
+                            // No moving circle on this row: the Repeater shows what it is doing with the switch and
+                            // one line of text. That line is always there, so the row keeps its height while the
+                            // group is being created (a height change re-lays out the whole list, which is what looked
+                            // like the card shaking).
                             summary = if (active && repeaterGroup == null) {
-                                if (repeaterRetry > 0) {
-                                    AnnotatedString("Starting the group... Trying again (try $repeaterRetry of 8).")
-                                } else null
-                            } else repeaterSummary(context, repeaterGroup, ifaceLookup, linkStyles),
+                                AnnotatedString(if (repeaterRetry > 0) {
+                                    "Starting the group... Trying again (try $repeaterRetry of 8)."
+                                } else "Starting the group...")
+                            } else repeaterSummary(context, repeaterGroup, ifaceLookup, linkStyles)
+                                ?: AnnotatedString("Off"),
                             checked = active,
-                            busy = active && repeaterGroup == null,
                             onClick = onConfigureRepeater,
                             onCheckedChange = toggleRepeater,
                         )
@@ -619,7 +620,6 @@ private fun TetheringRow(
     checked: Boolean,
     enabled: Boolean = true,
     switchEnabled: Boolean = enabled,
-    busy: Boolean = false,
     onClick: () -> Unit,
     onCheckedChange: (() -> Unit)? = null,
 ) {
@@ -653,7 +653,6 @@ private fun TetheringRow(
                     checked = checked,
                     modifier = switchFocusModifier,
                     enabled = switchEnabled,
-                    busy = busy,
                     onCheckedChange = { onCheckedChange() },
                 )
             },

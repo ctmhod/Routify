@@ -38,8 +38,9 @@ def parse(state):
     return rows, parent
 
 
-def flat(rows):
-    return sorted((r['cls'], r['text'], r['desc'], r['bounds']) for r in rows)
+def corners(rows):
+    """Where every element starts. Text length may change; nothing may move."""
+    return sorted((r['cls'], r['bounds'][0], r['bounds'][1]) for r in rows)
 
 
 def find(rows, text=None, desc=None, cls=None):
@@ -116,11 +117,11 @@ def main():
             log('  title   %s %s' % (r['cls'], r['bounds']))
         for r in find(rows, desc='Repeater'):
             log('  switch  %s %s' % (r['cls'], r['bounds']))
-        for r in find(rows, cls='ProgressBar'):
-            log('  spinner %s %s' % (r['cls'], r['bounds']))
+        for r in find(rows, text='Off') + find(rows, text='Starting the group...'):
+            log('  line    %r %s' % (r['text'], r['bounds']))
 
-    off = flat([r for r in data['off'][0] if 'ProgressBar' not in r['cls']])
-    starting = flat([r for r in data['starting'][0] if 'ProgressBar' not in r['cls']])
+    off = corners(data['off'][0])
+    starting = corners(data['starting'][0])
     check('nothing on the screen moves when the group starts', off == starting)
     if off != starting:
         log('  only before: %s' % ([r for r in off if r not in starting][:8],))
@@ -140,17 +141,14 @@ def main():
     row = row_of(title_start, switch_start, data['starting'][1]) if title_start and switch_start else None
     log('repeater row: %s' % (row,))
 
-    check('no spinner while the repeater is off', not find(data['off'][0], cls='ProgressBar'))
-    spinners = find(data['starting'][0], cls='ProgressBar')
-    check('one spinner while the repeater starts', len(spinners) == 1, str([s['bounds'] for s in spinners]))
-    if spinners and title_start and switch_start:
-        sb = spinners[0]['bounds']
-        check('the spinner is inside the Repeater row',
-              row is not None and row[0] <= sb[0] and sb[2] <= row[2] and row[1] <= sb[1] and sb[3] <= row[3],
-              'spinner %s row %s' % (sb, row))
-        check('the spinner sits in the empty space before the switch',
-              title_start['bounds'][2] <= sb[0] and sb[2] <= switch_start['bounds'][0],
-              'title %s spinner %s switch %s' % (title_start['bounds'], sb, switch_start['bounds']))
+    for state in ('off', 'starting', 'retry'):
+        check('no moving circle on the Repeater row (' + state + ')',
+              not find(data[state][0], cls='ProgressBar'))
+    check('the off row says Off', bool(find(data['off'][0], text='Off')))
+    check('the starting row says it is starting',
+          bool(find(data['starting'][0], text='Starting the group...')))
+    check('the retrying row says it is trying again',
+          any('Trying again' in r['text'] for r in data['retry'][0]))
 
     box = diff_box(os.path.join(OUT, 'off.png'), os.path.join(OUT, 'starting.png'))
     log('changed pixels between off and starting: %s' % (box,))

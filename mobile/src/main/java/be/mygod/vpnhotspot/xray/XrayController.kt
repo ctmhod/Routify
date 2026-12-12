@@ -773,7 +773,10 @@ object XrayController {
                             } else if (bad != waitReason) { waitReason = bad; refresh() }
                         }
                     }
-                    if (keepHealthy && try { File(dir, "state").readText().trim() } catch (_: Throwable) { "" } == "proxy") {
+                    // Every 10 s, not every 2.5 s: a check this often on a mobile connection failed now and then and
+                    // restarted the tunnel, which is what "the internet keeps dropping" looked like.
+                    if (keepHealthy && tick % 4 == 0 &&
+                            try { File(dir, "state").readText().trim() } catch (_: Throwable) { "" } == "proxy") {
                         if (!networkUp()) {
                             if (!paused) { paused = true; appendLog("Health: no network, checks paused until it is back") }
                             healthFails = 0
@@ -783,7 +786,9 @@ object XrayController {
                             // Every 2.5 s: a tiny request. A failed one is confirmed with the full two-target check before it counts.
                             val bad = if (dead) "the engine stopped" else PhoneVpn.quickCheck(SOCKS_PORT).let { if (it.isEmpty()) "" else PhoneVpn.serverCheck(SOCKS_PORT) }
                             healthFails = if (bad.isEmpty()) 0 else healthFails + 1
-                            if (healthFails >= (if (dead) 1 else 2)) {
+                            // A live engine gets about half a minute of real trouble (three checks in a row) before it
+                            // is restarted. One failed check is not enough: that restart cut the connection for nothing.
+                            if (healthFails >= (if (dead) 1 else 3)) {
                                 healthFails = 0
                                 val now = android.os.SystemClock.elapsedRealtime()
                                 while (restartTimes.isNotEmpty() && now - restartTimes.first() > 600_000) restartTimes.removeFirst()

@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -471,16 +472,25 @@ fun PreferenceSplitSwitch(
     checked: Boolean,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    busy: Boolean = false,
     onCheckedChange: (Boolean) -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(
-            painter = painterResource(R.drawable.ic_chevron_right),
-            contentDescription = null,
-            modifier = Modifier.padding(start = 16.dp, end = 8.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        // The progress circle takes the chevron's own place, so the switch does not move while the app is busy.
+        Box(
+            modifier = Modifier.padding(start = 16.dp, end = 8.dp).size(24.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (busy) CircularProgressIndicator(
+                modifier = Modifier.size(18.dp),
+                strokeWidth = 2.dp,
+            ) else Icon(
+                painter = painterResource(R.drawable.ic_chevron_right),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         VerticalDivider(
             modifier = Modifier.height(40.dp),
             color = MaterialTheme.colorScheme.outlineVariant,

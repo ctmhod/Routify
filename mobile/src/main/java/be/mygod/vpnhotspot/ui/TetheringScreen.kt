@@ -27,7 +27,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -239,15 +238,6 @@ fun TetheringScreen(
         launcher::launch
     }
     val showRepeater = inspectionMode || Services.p2p != null
-    // The group details usually arrive a moment after the switch flips. Do not flash "Starting the group..." for that
-    // moment: show it only when starting really takes a while, or when the repeater is retrying.
-    val repeaterStartingForAWhile by produceState(false, repeaterActive, repeaterGroup, repeaterRetry) {
-        value = false
-        if (repeaterActive == true && repeaterGroup == null) {
-            kotlinx.coroutines.delay(3000)
-            value = true
-        }
-    }
     val showBluetooth = inspectionMode || (context.packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH) &&
             bluetoothTethering != null)
     val bluetoothActive = remember(showBluetooth, bluetoothTethering, bluetoothVersion, tetherStates.tethered) {
@@ -280,18 +270,15 @@ fun TetheringScreen(
                         TetheringRow(
                             icon = R.drawable.ic_router,
                             title = stringResource(R.string.title_repeater),
+                            // The row keeps the same height and the same controls while the group is being created:
+                            // the moving circle is the whole progress indicator, and text only appears when the
+                            // repeater has to try again (a real failure worth reading).
                             summary = if (active && repeaterGroup == null) {
-                                // The group details can arrive late. If Android already lists the Wi-Fi Direct interface as a hotspot, say it is running.
-                                val p2p = tetherStates.localOnly.firstOrNull { it.startsWith("p2p") }
-                                when {
-                                    p2p != null -> AnnotatedString("Running on $p2p. Waiting for the connection details.")
-                                    repeaterRetry > 0 -> AnnotatedString("Starting the group... Trying again (try $repeaterRetry of 8).")
-                                    repeaterStartingForAWhile -> AnnotatedString("Starting the group... It is created again by itself if it drops.")
-                                    else -> null
-                                }
+                                if (repeaterRetry > 0) {
+                                    AnnotatedString("Starting the group... Trying again (try $repeaterRetry of 8).")
+                                } else null
                             } else repeaterSummary(context, repeaterGroup, ifaceLookup, linkStyles),
                             checked = active,
-                            // A moving circle while the group is being created, so it never looks stuck.
                             busy = active && repeaterGroup == null,
                             onClick = onConfigureRepeater,
                             onCheckedChange = toggleRepeater,
@@ -661,15 +648,12 @@ private fun TetheringRow(
             summaryContent = summaryContent,
             enabled = enabled,
             trailing = {
-                if (busy) CircularProgressIndicator(
-                    modifier = Modifier.padding(end = 12.dp).size(20.dp),
-                    strokeWidth = 2.dp,
-                )
                 PreferenceSplitSwitch(
                     label = title,
                     checked = checked,
                     modifier = switchFocusModifier,
                     enabled = switchEnabled,
+                    busy = busy,
                     onCheckedChange = { onCheckedChange() },
                 )
             },

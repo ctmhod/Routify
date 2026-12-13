@@ -1,8 +1,6 @@
-# Routify
+<p align="center"><img src="docs/icon.png" width="128" alt="Routify app icon"></p>
 
-<p align="center">
-  <img src="docs/icon.png" width="128" alt="Routify icon">
-</p>
+<h1 align="center">Routify</h1>
 
 Share your phone's connection as a hotspot and send the traffic of connected devices through a VLESS or VMess server (Trojan and Reality links are planned). Built for old rooted phones, but the proxy mode works without root.
 

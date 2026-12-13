@@ -53,14 +53,15 @@ button.gh{background:none;border-top:0;border-left:0;border-right:0;font-family:
 @media(min-width:601px) and (max-height:700px){main{padding:24px 24px 12px}.icon{width:76px;height:76px;border-radius:18px}h1{font-size:36px;margin-top:10px}p.tag{font-size:16px;margin-top:6px;max-width:560px}.badge{margin-top:10px}.btn{margin-top:14px;padding:11px 44px;font-size:18px}.links{margin-top:8px}.links .gh,.links button.gh{margin-top:8px}footer{padding-top:8px}}
 @media(max-width:600px){main{min-height:100vh;min-height:100svh;padding:32px 20px 20px;justify-content:center}.icon{width:84px;height:84px;border-radius:20px}h1{font-size:38px;margin-top:14px}p.tag{font-size:16px;margin-top:8px}.badge{margin-top:12px}.btn{margin-top:20px;padding:15px 36px;font-size:18px;width:300px}.btn.lite{margin-top:10px}.links{margin-top:10px}.links .gh{margin-top:14px}footer{margin-top:24px;padding-top:0}}
 .ghrow{display:flex;justify-content:center;align-items:baseline;gap:28px;margin-top:22px}.links .ghrow .gh,.links .ghrow button.gh{margin-top:0}@media(min-width:601px) and (max-height:860px){.ghrow{margin-top:12px}}@media(min-width:601px) and (max-height:700px){.ghrow{margin-top:8px}}@media(max-width:600px){.ghrow{margin-top:14px}}
-@media(min-width:601px){main{position:relative;justify-content:center!important;padding-top:56px!important;padding-bottom:56px!important}footer{position:absolute;left:0;right:0;bottom:16px;margin-top:0;padding-top:0}}</style></head><body><button id="theme" type="button"></button>
+@media(min-width:601px){main{position:relative;justify-content:center!important;padding-top:56px!important;padding-bottom:56px!important}footer{position:absolute;left:0;right:0;bottom:16px;margin-top:0;padding-top:0}}#dl[data-state="loading"]{cursor:progress}#dl[data-state="retry"]{cursor:pointer}#dl small{white-space:normal}
+</style></head><body><button id="theme" type="button"></button>
 <button id="lang" type="button">العربية</button>
 <main>
 <img class="icon" src="icon.png" alt="Routify icon">
 <h1>Routify</h1>
 <p class="tag" data-i="tag">Turn an old rooted Android into a smart router. Tunnel traffic through any proxy or VPN, with per-device speed and data limits.</p>
 <span class="badge">Latest release</span>
-<a class="btn" id="dl" href="https://github.com/ctmhod/Routify/releases/latest"><span data-i="dl">Download for Android</span><small data-i="full">APK</small></a>
+<a class="btn" id="dl" role="link" aria-disabled="true" tabindex="0" data-state="loading"><span data-i="dl">Download for Android</span><small aria-live="polite">Finding the latest APK…</small></a>
 <div class="links">
 
 <div class="ghrow"><button class="gh" id="qrbtn" type="button" data-i="showqr">Show QR code</button><a class="gh" data-i="gh" href="https://github.com/ctmhod/Routify">View on GitHub</a></div>
@@ -76,14 +77,76 @@ let tagName="";
 function setLang(l){const t=T[l];document.documentElement.lang=l;document.documentElement.dir=l=="ar"?"rtl":"ltr";
  document.querySelectorAll("[data-i]").forEach(e=>e.textContent=t[e.dataset.i]);
  document.querySelector(".badge").textContent=t.badge+(tagName?" · "+tagName:"");
- lang.textContent=t.btn;document.title=t.title;lang.dataset.l=l;try{localStorage.setItem("l",l)}catch(e){}}
+ lang.textContent=t.btn;document.title=t.title;lang.dataset.l=l;updateDownloadText(l);try{localStorage.setItem("l",l)}catch(e){}}
 lang.onclick=()=>setLang(lang.dataset.l=="ar"?"en":"ar");
-function loadLatest(){fetch("https://api.github.com/repos/ctmhod/Routify/releases/latest?t="+Date.now(),{cache:"no-store"}).then(r=>r.json()).then(j=>{
- const a=j.assets||[];const u=a.find(x=>/\.apk$/.test(x.name));let l;
- if(u)dl.href=u.browser_download_url;
- if(j.tag_name){tagName=j.tag_name;setLang(lang.dataset.l)}
-}).catch(()=>{});}
-loadLatest();document.addEventListener("visibilitychange",()=>{if(!document.hidden)loadLatest()});
+const dlLink=document.getElementById("dl");
+const releaseApi="https://api.github.com/repos/ctmhod/Routify/releases/latest";
+const assetBase="https://github.com/ctmhod/Routify/releases/download/";
+const downloadText={
+ en:{loading:"Finding the latest APK…",retry:"Could not load the APK. Tap to retry."},
+ ar:{loading:"جارٍ البحث عن أحدث ملف APK…",retry:"تعذّر جلب الملف. اضغط لإعادة المحاولة."}
+};
+let downloadState="loading", latestRequest=null, downloading=false;
+function showDownloadState(state,url){
+ downloadState=state;
+ dlLink.dataset.state=state;
+ if(url)dlLink.href=url;else dlLink.removeAttribute("href");
+ if(state==="ready"){
+  dlLink.removeAttribute("role");dlLink.removeAttribute("tabindex");dlLink.removeAttribute("aria-disabled");
+ }else{
+  dlLink.setAttribute("role",state==="retry"?"button":"link");dlLink.tabIndex=0;
+  if(state==="loading")dlLink.setAttribute("aria-disabled","true");else dlLink.removeAttribute("aria-disabled");
+ }
+ updateDownloadText(lang.dataset.l);
+}
+function updateDownloadText(l){
+ const locale=downloadText[l]?l:"en";
+ dlLink.querySelector("small").textContent=downloadText[locale][downloadState]||T[locale].full;
+}
+function loadLatest(){
+ if(latestRequest)return latestRequest;
+ showDownloadState("loading");
+ latestRequest=(async()=>{
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),8000);
+  try{
+   const r=await fetch(releaseApi,{cache:"no-cache",signal:controller.signal});
+   if(!r.ok)throw new Error("Release lookup failed");
+   const j=await r.json();
+   if(typeof j.tag_name!=="string"||!j.tag_name||j.draft||j.prerelease)throw new Error("No stable release");
+   const apks=(j.assets||[]).filter(a=>a.state==="uploaded"&&/\.apk$/i.test(a.name));
+   const apk=apks.length===1?apks[0]:apks.find(a=>/[-_.]universal(?:[-_.]|$)/i.test(a.name));
+   if(!apk)throw new Error("No universal APK");
+   const url=new URL(apk.browser_download_url);
+   const expected=new URL(assetBase+encodeURIComponent(j.tag_name)+"/"+encodeURIComponent(apk.name));
+   if(url.href!==expected.href)throw new Error("Unexpected APK URL");
+   tagName=j.tag_name;
+   showDownloadState("ready",url.href);
+   setLang(lang.dataset.l);
+   return url.href;
+  }catch(e){
+   tagName="";
+   showDownloadState("retry");
+   setLang(lang.dataset.l);
+   return null;
+  }finally{clearTimeout(timer)}
+ })().finally(()=>{latestRequest=null});
+ return latestRequest;
+}
+async function downloadLatest(e){
+ if(downloadState==="ready"&&(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey))return;
+ e.preventDefault();
+ if(downloading)return;
+ downloading=true;
+ try{
+  const url=await loadLatest();
+  if(url)window.location.assign(url);
+ }finally{downloading=false}
+}
+dlLink.addEventListener("click",downloadLatest);
+dlLink.addEventListener("keydown",e=>{
+ if(downloadState==="retry"&&(e.key==="Enter"||e.key===" "))downloadLatest(e);
+});
 const IC={moon:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',sun:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>'};
 function setTheme(m){document.documentElement.dataset.theme=m;theme.innerHTML=m=="dark"?IC.sun:IC.moon;theme.setAttribute("aria-label",m=="dark"?"Light mode":"Dark mode");try{localStorage.setItem("th",m)}catch(e){}}
 theme.onclick=()=>setTheme(document.documentElement.dataset.theme=="dark"?"light":"dark");
@@ -91,4 +154,6 @@ let th=null;try{th=localStorage.getItem("th")}catch(e){}
 setTheme(th=="dark"||th=="light"?th:"dark");
 let s=null;try{s=localStorage.getItem("l")}catch(e){}
 setLang(s=="ar"?"ar":"en");
+loadLatest();
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)loadLatest()});
 </script></body></html>

@@ -13,6 +13,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import android.app.Activity
@@ -149,6 +150,29 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
         logText = XrayController.crashLog() + XrayController.readLog()
     }
     var editing by remember { mutableStateOf<Int?>(null) }
+    var pendingDelete by remember { mutableStateOf<Int?>(null) }
+    pendingDelete?.let { index ->
+        val target = servers.getOrNull(index)
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Delete server?") },
+            text = { Text(target?.name ?: "Invalid link") },
+            confirmButton = {
+                TextButton(onClick = {
+                    links = links.filterIndexed { j, _ -> j != index }
+                    XrayController.saveLinks(links)
+                    if (index < selected) selected -= 1
+                    if (selected >= links.size) selected = 0
+                    XrayController.selected = selected
+                    if (editing == index) editing = null
+                    pendingDelete = null
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) { Text("Cancel") }
+            },
+        )
+    }
     editing?.let { ei -> servers.getOrNull(ei)?.let { cur ->
         ServerEditor(cur, running && ei == selected, onClose = { editing = null }, onSave = { updated ->
             links = links.mapIndexed { j, l -> if (j == ei) updated.toLink() else l }
@@ -232,34 +256,22 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
                             if (s != null) Text("${s.protocol} ${s.network}/${s.security} ${s.host}:${s.port}",
                                 style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        // Compact buttons: at the normal size they took half the row and left the name and the
-                        // address cut down to "My very long serv...".
-                        TextButton(
-                            onClick = { editing = i },
-                            enabled = s != null,
-                            contentPadding = PaddingValues(horizontal = 8.dp),
-                            modifier = Modifier.defaultMinSize(minWidth = 1.dp, minHeight = 1.dp).height(40.dp),
-                        ) { Text("Edit") }
-                        TextButton(
-                            contentPadding = PaddingValues(horizontal = 8.dp),
-                            modifier = Modifier.defaultMinSize(minWidth = 1.dp, minHeight = 1.dp).height(40.dp),
-                            onClick = {
-                            val before = links
-                            val selectedBefore = selected
-                            links = links.filterIndexed { j, _ -> j != i }
-                            XrayController.saveLinks(links)
-                            if (i < selected) selected -= 1
-                            if (selected >= links.size) selected = 0
-                            XrayController.selected = selected
-                            val bar = SmartSnackbar.make(R.string.server_removed)
-                            bar.action(R.string.undo) {
-                                links = before
-                                XrayController.saveLinks(before)
-                                selected = selectedBefore
-                                XrayController.selected = selectedBefore
-                            }
-                            bar.show()
-                        }) { Text("Remove") }
+                        // Icons instead of the words Edit and Remove: the words took half the row and left the
+                        // name and the address cut down to "My very long serv...".
+                        IconButton(onClick = { editing = i }, enabled = s != null) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_edit),
+                                contentDescription = "Edit this server",
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        IconButton(onClick = { pendingDelete = i }) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_delete),
+                                contentDescription = "Delete this server",
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                        }
                     }
                 }
                 Text("Add server", style = MaterialTheme.typography.bodySmall,

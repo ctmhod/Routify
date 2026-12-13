@@ -15,6 +15,10 @@ The app has four tabs:
 3. **VPN**: paste a `vless://` or `vmess://` link, or tap **Enter by hand** and fill in Address, Port, User ID, Host, Path and SNI, then connect. Powered by Xray-core.
 4. **Settings**: theme (Auto, Dark, Light), what Connect covers, **Auto start services**, VPN log detail, an error log with personal data hidden, and the option below.
 
+### Fair sharing between devices
+
+On by default, and it needs root. The devices that are using the internet split it equally, so one device downloading cannot stop the others: with three devices using the connection, each gets a third of it. A device that is not using the internet is not counted, so its share goes to the devices that are using it, and nothing has to be set up anywhere: Routify measures what the connection actually delivers and divides that, and the share follows the connection as it changes. A device with a limit of its own (set on the Clients page or in the default limits) keeps that limit and is left out of the split. **Settings > Share the internet fairly between devices** turns it off.
+
 ### VPN modes
 
 - **Root mode**: all TCP and DNS traffic from hotspot devices is redirected through the server. UDP is proxied too when the phone's kernel supports TPROXY.

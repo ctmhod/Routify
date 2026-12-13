@@ -237,6 +237,7 @@ row(R.string.settings_system_tether_offload) {
                     },
                 )
             }
+row("routify_limits_fair") { FairShareRow() }
 row("routify_limits_defaults") { DefaultLimitsRow() }
             }
         }

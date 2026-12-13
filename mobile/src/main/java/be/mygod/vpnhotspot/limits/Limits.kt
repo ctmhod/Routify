@@ -68,6 +68,7 @@ object LimitsStore {
     private const val KEY_DEFAULTS = "routify.limits.defaults"
     private const val KEY_CLIENTS = "routify.limits.clients"
     private const val KEY_USAGE = "routify.limits.usage"
+    private const val KEY_FAIR = "routify.limits.fair"
 
     private fun JSONObject.longOrNull(key: String): Long? = if (has(key) && !isNull(key)) getLong(key) else null
     private inline fun <reified E : Enum<E>> JSONObject.enumOrNull(key: String): E? =
@@ -138,6 +139,15 @@ object LimitsStore {
         return result
     }
 
+    /** Fair sharing is on by default: the devices that are using the internet split it, and nobody gets a fixed limit. */
+    @Synchronized
+    fun fairShare(): Boolean = app.pref.getBoolean(KEY_FAIR, true)
+
+    @Synchronized
+    fun setFairShare(enabled: Boolean) {
+        app.pref.edit().putBoolean(KEY_FAIR, enabled).apply()
+    }
+
     @Synchronized
     fun usage(mac: String): Usage? {
         val o = readObject(KEY_USAGE).optJSONObject(mac) ?: return null
@@ -199,6 +209,8 @@ object LimitsEnforcer {
 
     private const val TICK_MS = 20_000L
     private const val FAST_TICK_MS = 2_000L
+    /** Fair sharing re-divides the connection as devices start and stop using it, so it needs a shorter tick. */
+    private const val FAIR_TICK_MS = 5_000L
     private const val MB = 1024L * 1024L
     private const val KEY_TOTALS = "routify.acct.totals"
 
@@ -220,6 +232,9 @@ object LimitsEnforcer {
     private var failed = false
     private var installedSig: String? = null
     private var installedIps: Map<String, String> = emptyMap()
+    /** The caps that are installed now, kept apart from the client list so a new share does not reset the counters. */
+    private var installedLimitsSig: String? = null
+    private val fair = FairShare.State()
     private var totals: MutableMap<String, LongArray>? = null
 
     fun updateClients(macs: Collection<String>) {
@@ -250,7 +265,9 @@ object LimitsEnforcer {
                     failed = true
                 }
                 // Without root every attempt fails: try again only every 5 minutes (or when something changes).
-                withTimeoutOrNull(if (failed) 300_000L else if (visible) FAST_TICK_MS else TICK_MS) { kick.receive() }
+                val interval = if (failed) 300_000L else if (visible) FAST_TICK_MS
+                    else if (LimitsStore.fairShare() && installedIps.isNotEmpty()) FAIR_TICK_MS else TICK_MS
+                withTimeoutOrNull(interval) { kick.receive() }
             }
         }
     }
@@ -365,25 +382,40 @@ object LimitsEnforcer {
         append("$IPT -I POSTROUTING 1 -j routify_acct_out\n")
         append("$IPT -I POSTROUTING 1 -j routify_lim_out\n")
         for (p in plans) {
-            val tag = p.mac.replace(":", "").takeLast(10)
             append("$IPT -A routify_acct_in -s ${p.ip} -j RETURN\n")
             append("$IPT -A routify_acct_out -d ${p.ip} -j RETURN\n")
-            if (p.drop) {
-                append("$IPT -A routify_lim_in -s ${p.ip} -j DROP\n")
-                append("$IPT -A routify_lim_out -d ${p.ip} -j DROP\n")
-            } else {
-                // Byte-mode hashlimit REQUIRES an explicit burst: without --hashlimit-burst the
-                // userspace check leaves cfg.burst = 0, and on hashlimit revisions 1/2 (kernels
-                // older than ~5.18) that makes credit_cap = 0 so every packet matches "above" and
-                // the limit acts as a full block. Two seconds' worth of the rate passes the
-                // userspace minimum (one second) and keeps bursts small.
-                if (p.up > 0) append("$IPT -A routify_lim_in -s ${p.ip} -m hashlimit " +
-                    "--hashlimit-above ${p.up}kb/s --hashlimit-burst ${p.up * 2}kb " +
-                    "--hashlimit-mode srcip --hashlimit-name ru$tag -j DROP\n")
-                if (p.down > 0) append("$IPT -A routify_lim_out -d ${p.ip} -m hashlimit " +
-                    "--hashlimit-above ${p.down}kb/s --hashlimit-burst ${p.down * 2}kb " +
-                    "--hashlimit-mode dstip --hashlimit-name rd$tag -j DROP\n")
-            }
+            append(limitRules(p))
+        }
+    }
+
+    /**
+     * The limit rules for one client. Only these change when fair sharing re-divides the connection, so they are
+     * rebuilt on their own and the counting chains are left alone (rebuilding them would drop what was counted
+     * since the last read).
+     */
+    internal fun buildLimitUpdate(plans: List<Plan>): String = buildString {
+        append("$IPT -F routify_lim_in 2>/dev/null\n")
+        append("$IPT -F routify_lim_out 2>/dev/null\n")
+        for (p in plans) append(limitRules(p))
+    }
+
+    private fun limitRules(p: Plan): String {
+        val tag = p.mac.replace(":", "").takeLast(10)
+        return if (p.drop) {
+            "$IPT -A routify_lim_in -s ${p.ip} -j DROP\n" +
+            "$IPT -A routify_lim_out -d ${p.ip} -j DROP\n"
+        } else buildString {
+            // Byte-mode hashlimit REQUIRES an explicit burst: without --hashlimit-burst the
+            // userspace check leaves cfg.burst = 0, and on hashlimit revisions 1/2 (kernels
+            // older than ~5.18) that makes credit_cap = 0 so every packet matches "above" and
+            // the limit acts as a full block. Two seconds' worth of the rate passes the
+            // userspace minimum (one second) and keeps bursts small.
+            if (p.up > 0) append("$IPT -A routify_lim_in -s ${p.ip} -m hashlimit " +
+                "--hashlimit-above ${p.up}kb/s --hashlimit-burst ${p.up * 2}kb " +
+                "--hashlimit-mode srcip --hashlimit-name ru$tag -j DROP\n")
+            if (p.down > 0) append("$IPT -A routify_lim_out -d ${p.ip} -m hashlimit " +
+                "--hashlimit-above ${p.down}kb/s --hashlimit-burst ${p.down * 2}kb " +
+                "--hashlimit-mode dstip --hashlimit-name rd$tag -j DROP\n")
         }
     }
 
@@ -490,16 +522,34 @@ object LimitsEnforcer {
             }
             limitedMacs[mac] = Triple(down, up, drop)
         }
+        // Fair sharing: the devices that are using the internet split what the connection has shown it can do. A
+        // device with a limit of its own keeps it and is not part of the split.
+        val fairCaps = if (LimitsStore.fairShare()) {
+            val rates = ratesState.value.mapValues { (_, r) -> FairShare.Cap(r.send / 1024, r.receive / 1024) }
+            val managed = limitedMacs.filterValues { it.first > 0 || it.second > 0 }.keys
+            FairShare.caps(fair, now, rates, managed)
+        } else {
+            if (fair.sampledAt != 0L) fair.reset()
+            emptyMap()
+        }
         for ((ip, mac) in wanted) {
             val (d, u, drop) = limitedMacs[mac] ?: Triple(0L, 0L, false)
-            plans.add(Plan(ip, mac, d, u, drop))
+            val fairCap = if (drop) null else fairCaps[mac]
+            val down = if (d > 0) d else (fairCap?.down ?: 0L)
+            val up = if (u > 0) u else (fairCap?.up ?: 0L)
+            plans.add(Plan(ip, mac, down, up, drop))
         }
-        val sig = plans.sortedBy { it.ip }.joinToString(";") { "${it.ip}|${it.mac}|${it.down}|${it.up}|${it.drop}" }
+        // The client list and the caps are tracked apart: a new share only rewrites the limit rules, so the bytes
+        // counted since the last read are not thrown away.
+        val sig = plans.sortedBy { it.ip }.joinToString(";") { "${it.ip}|${it.mac}|${it.drop}" }
+        val capsSig = plans.sortedBy { it.ip }.joinToString(";") { "${it.ip}|${it.down}|${it.up}" }
         if (plans.isEmpty()) {
             if (installedSig != null) {
                 RootManager.use { it.execute(RunShell(CLEAN_SCRIPT)) }
                 installedSig = null
+                installedLimitsSig = null
                 installedIps = emptyMap()
+                fair.reset()
                 ratesState.value = emptyMap()
             }
             return
@@ -507,7 +557,11 @@ object LimitsEnforcer {
         if (sig != installedSig || chainsMissing) {
             RootManager.use { it.execute(RunShell(buildRebuild(plans))) }
             installedSig = sig
+            installedLimitsSig = capsSig
             installedIps = plans.associate { it.ip to it.mac }
+        } else if (capsSig != installedLimitsSig) {
+            RootManager.use { it.execute(RunShell(buildLimitUpdate(plans))) }
+            installedLimitsSig = capsSig
         }
     }
 }

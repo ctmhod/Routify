@@ -29,6 +29,23 @@ class LimitsScriptTest {
     }
 
     @Test
+    fun aNewShareOnlyRewritesTheLimitRules() {
+        // Fair sharing re-divides the connection every few seconds. Rebuilding the counting chains for that would
+        // throw away the bytes counted since the last read, so the update touches the limit chains only.
+        val script = LimitsEnforcer.buildLimitUpdate(listOf(
+            LimitsEnforcer.Plan("192.168.49.24", "aa:bb:cc:dd:ee:ff", 1200, 600, false),
+        ))
+        assertTrue(script.contains("-F routify_lim_in"))
+        assertTrue(script.contains("-F routify_lim_out"))
+        assertTrue(script.contains("--hashlimit-above 1200kb/s --hashlimit-burst 2400kb " +
+                "--hashlimit-mode dstip"))
+        assertTrue(script.contains("--hashlimit-above 600kb/s --hashlimit-burst 1200kb " +
+                "--hashlimit-mode srcip"))
+        assertFalse("the counting chains must survive a new share", script.contains("routify_acct"))
+        assertFalse("the chains must not be recreated", script.contains("-N routify_lim"))
+    }
+
+    @Test
     fun accountingRulesAlwaysPresent() {
         val script = LimitsEnforcer.buildRebuild(listOf(
             LimitsEnforcer.Plan("192.168.49.24", "aa:bb:cc:dd:ee:ff", 0, 0, false),

@@ -316,11 +316,6 @@ if (Build.VERSION.SDK_INT >= 30) row(R.string.settings_service_temp_hotspot_use_
             }
             }
         }
-        item(key = "sec_look") {
-            PreferenceGroup(title = "Appearance") {
-row("routify_theme") { ThemeRow() }
-            }
-        }
         item(key = "sec_about") {
             PreferenceGroup(title = "About") {
                 row("routify_update") { UpdateRow() }
@@ -430,29 +425,6 @@ private fun SettingsPreview() {
         SettingsScreen(snackbarHostState = remember { SnackbarHostState() })
     }
 }
-
-@Composable
-private fun ThemeRow() {
-    val mode = be.mygod.vpnhotspot.ui.theme.rememberThemeMode()
-    val names = listOf("Auto (follow system)", "Dark", "Light")
-    var selecting by rememberSaveable { mutableStateOf(false) }
-    PreferenceRow(
-        icon = R.drawable.ic_star,
-        title = "Theme",
-        summary = names[mode.coerceIn(0, 2)],
-        onClick = { selecting = true },
-    )
-    if (selecting) PreferenceSelectionSheet(
-        title = "Theme",
-        entryCount = names.size,
-        selectedIndex = mode.coerceIn(0, 2),
-        entryLabel = names::get,
-        entrySummary = { null },
-        onDismissRequest = { selecting = false },
-        onSelect = { be.mygod.vpnhotspot.ui.theme.ThemeMode.mode = it },
-    )
-}
-
 
 @Composable
 private fun InsecureRow() {

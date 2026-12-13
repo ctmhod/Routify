@@ -8,13 +8,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import android.content.SharedPreferences
-import be.mygod.vpnhotspot.App.Companion.app
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -78,35 +71,9 @@ private val LightColors = lightColorScheme(
     error = Color(0xFFBA1A1A),
 )
 
-/** Theme choice: 0 = Auto (follow system), 1 = Dark, 2 = Light. */
-object ThemeMode {
-    const val KEY = "routify.theme"
-    const val AUTO = 0
-    const val DARK = 1
-    const val LIGHT = 2
-    var mode: Int
-        get() = app.pref.getInt(KEY, AUTO)
-        set(value) = app.pref.edit().putInt(KEY, value).apply()
-}
-
+/** Routify follows the system light or dark setting; there is no theme choice in the app. */
 @Composable
-fun rememberThemeMode(): Int {
-    var mode by remember { mutableIntStateOf(ThemeMode.mode) }
-    DisposableEffect(Unit) {
-        val l = SharedPreferences.OnSharedPreferenceChangeListener { _, k -> if (k == ThemeMode.KEY) mode = ThemeMode.mode }
-        app.pref.registerOnSharedPreferenceChangeListener(l)
-        mode = ThemeMode.mode
-        onDispose { app.pref.unregisterOnSharedPreferenceChangeListener(l) }
-    }
-    return mode
-}
-
-@Composable
-fun isDarkTheme(): Boolean = when (rememberThemeMode()) {
-    ThemeMode.DARK -> true
-    ThemeMode.LIGHT -> false
-    else -> isSystemInDarkTheme()
-}
+fun isDarkTheme(): Boolean = isSystemInDarkTheme()
 
 private val BrandShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),

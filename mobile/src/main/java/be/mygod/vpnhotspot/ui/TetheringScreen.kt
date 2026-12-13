@@ -40,6 +40,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -246,6 +247,19 @@ fun TetheringScreen(
         if (showBluetooth) bluetoothTethering?.active else null
     }
 
+    // The Repeater switch remembers what was asked for until the service reports the same state, and gives up
+    // waiting after 45 seconds instead of hanging on "starting" forever.
+    var repeaterRequested by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(repeaterActive, repeaterRequested) {
+        if (repeaterRequested != null && repeaterActive == repeaterRequested) repeaterRequested = null
+    }
+    LaunchedEffect(repeaterRequested) {
+        if (repeaterRequested != null) {
+            kotlinx.coroutines.delay(45_000)
+            repeaterRequested = null
+        }
+    }
+
     BatteryAskDialog()
     PullToRefreshBox(
         isRefreshing = false,
@@ -262,34 +276,23 @@ fun TetheringScreen(
             item(key = "header_wifi_sharing") { SectionHeader(R.string.tethering_section_wifi_sharing) }
             preferenceGroup(key = "wifi_sharing") {
                 if (showRepeater) {
-                    val active = repeaterActive == true
-                    // The switch follows the tap straight away, and while the group is being created a small
-                    // spinner sits exactly where the switch is. Before, the switch fell back to off until the
-                    // service reported in and then jumped on, which read as the row shaking.
-                    var requested by rememberSaveable { mutableStateOf<Boolean?>(null) }
-                    LaunchedEffect(repeaterActive, requested) {
-                        if (requested != null && repeaterActive == requested) requested = null
-                    }
-                    LaunchedEffect(requested) {
-                        if (requested != null) {
-                            // Never leave the switch waiting: after this the row shows what the service says.
-                            kotlinx.coroutines.delay(45_000)
-                            requested = null
-                        }
-                    }
-                    val starting = requested == true && repeaterActive != true
-                    val toggleRepeater: () -> Unit = {
-                        if (active || requested == true) {
-                            requested = false
-                            onStopRepeater()
-                        } else BatteryAsk.gate(context) {
-                            requested = true
-                            startRepeater(if (Build.VERSION.SDK_INT >= 33) {
-                                Manifest.permission.NEARBY_WIFI_DEVICES
-                            } else Manifest.permission.ACCESS_FINE_LOCATION)
-                        }
-                    }
                     row(R.string.title_repeater) {
+                        val active = repeaterActive == true
+                        val starting = repeaterRequested == true && repeaterActive != true
+                        // The switch follows the tap straight away, and while the group is being created a small
+                        // spinner sits exactly where the switch is. Before, the switch fell back to off until the
+                        // service reported in and then jumped on, which read as the row shaking.
+                        val toggleRepeater: () -> Unit = {
+                            if (active || repeaterRequested == true) {
+                                repeaterRequested = false
+                                onStopRepeater()
+                            } else BatteryAsk.gate(context) {
+                                repeaterRequested = true
+                                startRepeater(if (Build.VERSION.SDK_INT >= 33) {
+                                    Manifest.permission.NEARBY_WIFI_DEVICES
+                                } else Manifest.permission.ACCESS_FINE_LOCATION)
+                            }
+                        }
                         TetheringRow(
                             icon = R.drawable.ic_router,
                             title = stringResource(R.string.title_repeater),
@@ -303,7 +306,7 @@ fun TetheringScreen(
                                 else -> repeaterSummary(context, repeaterGroup, ifaceLookup, linkStyles)
                                     ?: AnnotatedString(stringResource(R.string.repeater_off))
                             },
-                            checked = requested ?: active,
+                            checked = repeaterRequested ?: active,
                             starting = starting,
                             onClick = onConfigureRepeater,
                             onCheckedChange = toggleRepeater,

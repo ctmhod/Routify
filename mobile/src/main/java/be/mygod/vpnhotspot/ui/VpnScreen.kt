@@ -232,8 +232,18 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
                             if (s != null) Text("${s.protocol} ${s.network}/${s.security} ${s.host}:${s.port}",
                                 style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        TextButton(onClick = { editing = i }, enabled = s != null) { Text("Edit") }
-                        TextButton(onClick = {
+                        // Compact buttons: at the normal size they took half the row and left the name and the
+                        // address cut down to "My very long serv...".
+                        TextButton(
+                            onClick = { editing = i },
+                            enabled = s != null,
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            modifier = Modifier.defaultMinSize(minWidth = 1.dp, minHeight = 1.dp).height(40.dp),
+                        ) { Text("Edit") }
+                        TextButton(
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            modifier = Modifier.defaultMinSize(minWidth = 1.dp, minHeight = 1.dp).height(40.dp),
+                            onClick = {
                             val before = links
                             val selectedBefore = selected
                             links = links.filterIndexed { j, _ -> j != i }
@@ -257,7 +267,7 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
                 OutlinedTextField(
                     value = text, onValueChange = { text = it; error = null },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("Paste vless:// or vmess:// link") },
+                    placeholder = { Text("Paste vless:// or vmess:// link", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     isError = error != null, supportingText = error?.let { { Text(it) } },

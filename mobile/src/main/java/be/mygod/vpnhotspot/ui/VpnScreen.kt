@@ -241,12 +241,14 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
                             if (i < selected) selected -= 1
                             if (selected >= links.size) selected = 0
                             XrayController.selected = selected
-                            SmartSnackbar.make(R.string.server_removed).action(R.string.undo) {
+                            val bar = SmartSnackbar.make(R.string.server_removed)
+                            bar.action(R.string.undo) {
                                 links = before
                                 XrayController.saveLinks(before)
                                 selected = selectedBefore
                                 XrayController.selected = selectedBefore
-                            }.show()
+                            }
+                            bar.show()
                         }) { Text("Remove") }
                     }
                 }

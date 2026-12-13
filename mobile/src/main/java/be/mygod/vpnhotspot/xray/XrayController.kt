@@ -756,6 +756,8 @@ object XrayController {
                     return if (first < 0 || last < 0) -1L else last - first
                 }
                 val restartTimes = ArrayDeque<Long>()
+                var lastNetUp = true
+                var conntrackFull = false
                 fun restarts() = try { File(dir, "restarts").takeIf { it.exists() }?.readLines()?.size ?: 0 } catch (_: Throwable) { 0 }
                 var seenRestarts = restarts()
                 while (_running.value) {
@@ -773,6 +775,23 @@ object XrayController {
                         appendLog("Health: traffic stopped, checking the tunnel again")
                     }
                     val rs = restarts()
+                    // Nothing else in root mode notices the upstream link going away, and every device losing the internet
+                    // for a few seconds is either that or the tablet's connection table filling up, so both are logged.
+                    val netUp = networkUp()
+                    if (netUp != lastNetUp) {
+                        lastNetUp = netUp
+                        appendLog(if (netUp) "Link: the internet connection is back" else "Link: the internet connection went away")
+                    }
+                    if (tick % 4 == 0) try {
+                        val count = File("/proc/sys/net/netfilter/nf_conntrack_count").readText().trim().toIntOrNull()
+                        val max = File("/proc/sys/net/netfilter/nf_conntrack_max").readText().trim().toIntOrNull()
+                        if (count != null && max != null) {
+                            if (count * 10 >= max * 8 && !conntrackFull) {
+                                conntrackFull = true
+                                appendLog("Link: the connection table is nearly full ($count of $max), new connections are dropped")
+                            } else if (count * 10 < max * 6) conntrackFull = false
+                        }
+                    } catch (_: Throwable) { }
                     if (rs > seenRestarts) {
                         appendLog("Xray stopped by itself and was restarted automatically (restart $rs). ${logExcerpt("xray.log")}")
                         seenRestarts = rs

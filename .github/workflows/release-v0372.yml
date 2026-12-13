@@ -263,6 +263,7 @@ jobs:
           - DNS is now always the server in Settings, whether the VPN is on or off. Before, the devices on the hotspot asked the phone's own DNS service, so the server you set only mattered while the VPN was on.
           - The setting is now called "DNS server" instead of "VPN DNS server", because it is no longer a VPN-only setting.
           - This works in root mode, where Routify itself serves DNS to the hotspot. In the no-root proxy mode the phone never sees a client's DNS queries, so the setting cannot apply there.
+          - The Error log now also records two things that can stop every connected device at the same time and that were invisible before: "Link: the internet connection went away" / "is back" when the tablet loses and regains its own internet, and "Link: the connection table is nearly full" when Android starts dropping new connections. It also writes "Reapplying routing: ..." every time the client list or the upstream changes, so a list that keeps changing can be seen.
           - Needs Android 10 or newer.
           - If Android says "App not installed", uninstall the older Routify first (for all users), then install this file.
 

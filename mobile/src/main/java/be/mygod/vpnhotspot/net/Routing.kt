@@ -221,6 +221,11 @@ class Routing(private val caller: Any, private val downstream: String) {
                             }
                         } else false
                         if (upstreamChanged || clientsChanged) try {
+                            // Every routing change makes the daemon re-apply its rules for every device at once, so it is
+                            // logged with what changed: a client list that keeps changing would show up as churn here.
+                            be.mygod.vpnhotspot.util.AppLog.add("routing", "Reapplying routing: " +
+                                (if (upstreamChanged) "upstream changed" else "upstream unchanged") + ", " +
+                                (if (clientsChanged) "clients changed (${added.size} added, ${removed.size} removed)" else "clients unchanged"))
                             withContext(NonCancellable) {
                                 DaemonController.replaceSession(
                                     session.id,

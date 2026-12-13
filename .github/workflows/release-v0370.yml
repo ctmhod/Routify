@@ -254,16 +254,17 @@ jobs:
           cat > notes.md <<NOTES
           Routify v0.3.70
 
-          One APK for every device: Routify-v0.3.70.apk ($S). It works on 64-bit ARM phones, older 32-bit ARM phones and 64-bit x86 devices and emulators. Android picks the right native code by itself.
+          One APK for every device: Routify-v0.3.70.apk (44M). It works on 64-bit ARM phones, older 32-bit ARM phones and 64-bit x86 devices and emulators. Android picks the right native code by itself.
 
           New in this version:
-          - The Repeater row no longer jumps about when you switch it on. The moving circle now takes the place of the small arrow on the right, inside the row, so nothing on the screen moves: the switch stays where it is, the row keeps its height, and the card around it stays still. It used to push the switch sideways and add a line of text under the title, which re-laid out the whole list while the group was starting.
-          - The Repeater row only shows text while it is starting if Android really failed once and the app is trying again; the moving circle is the normal "working on it" sign.
+          - The Repeater row no longer jumps about when you switch it on. The row now always shows one line of text under the title: "Off" while it is off, "Starting the group..." while the group is being created, and the group details once it is up. Because that line is always there, the row keeps exactly the same height, so nothing on the screen moves: the switch stays where it is, the arrow stays where it is, and the card around it stays still. Before, pressing the toggle pushed the switch sideways and made a line of text appear and disappear, which re-laid out the whole list and looked like the card was shaking.
+          - There is no moving circle on the Repeater row any more. The moving circle stays only on the VPN page.
+          - If Android really fails once, the line says "Starting the group... Trying again (try N of 8)." so a real failure is not silent.
           - Needs Android 10 or newer.
           - If Android says "App not installed", uninstall the older Routify first (for all users), then install this file.
 
           Known limits (honest):
-          - Tested on Android 10 and 11 x86_64 emulators. The ARM libraries were checked as correct ARM binaries only; they have not run on a physical ARM phone from this build. Emulators have no Wi-Fi Direct, so the Repeater itself can only be confirmed on a real phone: the row's layout was checked on the emulator in its off, starting and retrying states, and the group is created by the phone.
+          - Tested on Android 10 and 11 x86_64 emulators: install, launch, every tab, proxy mode, device VPN, no crashes. The ARM libraries were checked as correct ARM binaries only; they have not run on a physical ARM phone from this build. Emulators have no Wi-Fi Direct, so the Repeater itself can only be confirmed on a real phone: the row was checked on the emulator in its off, starting and retrying states, picture by picture, and the group is created by the phone.
           - The device VPN carries TCP, UDP and DNS. IPv6 and local network addresses are not sent through the VPN.
           - Credits and third-party licenses are in the NOTICE file.
           - Signed with the permanent Routify key. Later updates install over this one.

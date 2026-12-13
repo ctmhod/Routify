@@ -422,23 +422,50 @@ impl Runtime {
 
     fn dns_rules(&self, config: &SessionConfig) -> Vec<IptablesRule> {
         let mut rules = Vec::new();
-        let mut client_macs = Vec::new();
-        for client in &config.clients {
-            if client_macs.contains(&client.mac) {
-                continue;
+        if let Some(server) = config.dns_upstream {
+            // A DNS server chosen in Settings applies with the VPN on or off, so every client's DNS is sent
+            // straight to it instead of to that client's own listener. The listener path below stays for the
+            // case where no server is set, and the listeners still answer DNS for NAT66.
+            for protocol in ["tcp", "udp"] {
+                rules.push(IptablesRule::new(
+                    IptablesTarget::Ipv4,
+                    "nat",
+                    "routify_dns_nat",
+                    vec![
+                        "-i".into(),
+                        config.downstream.clone(),
+                        "-p".into(),
+                        protocol.into(),
+                        "-d".into(),
+                        self.downstream_ipv4.address.to_string(),
+                        "--dport".into(),
+                        "53".into(),
+                        "-j".into(),
+                        "DNAT".into(),
+                        "--to-destination".into(),
+                        format!("{server}:53"),
+                    ],
+                ));
             }
-            client_macs.push(client.mac);
-            let Some(ports) = self.ports.dns.iter().find(|ports| ports.mac == client.mac) else {
-                continue;
-            };
-            for (protocol, port) in [("tcp", ports.tcp), ("udp", ports.udp)] {
-                let Some(port) = port else {
+        } else {
+            let mut client_macs = Vec::new();
+            for client in &config.clients {
+                if client_macs.contains(&client.mac) {
+                    continue;
+                }
+                client_macs.push(client.mac);
+                let Some(ports) = self.ports.dns.iter().find(|ports| ports.mac == client.mac) else {
                     continue;
                 };
-                rules.push(self.dns_port_rule(config, client.mac, protocol, port));
-                let [allow, reject] = self.dns_port_guard_rules(config, protocol, port);
-                rules.push(reject);
-                rules.push(allow);
+                for (protocol, port) in [("tcp", ports.tcp), ("udp", ports.udp)] {
+                    let Some(port) = port else {
+                        continue;
+                    };
+                    rules.push(self.dns_port_rule(config, client.mac, protocol, port));
+                    let [allow, reject] = self.dns_port_guard_rules(config, protocol, port);
+                    rules.push(reject);
+                    rules.push(allow);
+                }
             }
         }
         rules.push(Self::dns_nat_jump_rule());

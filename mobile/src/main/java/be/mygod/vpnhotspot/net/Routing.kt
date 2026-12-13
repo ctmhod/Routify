@@ -321,6 +321,8 @@ class Routing(private val caller: Any, private val downstream: String) {
             primary_upstream_interfaces = primaryInterfaces,
             fallback_upstream_interfaces = fallbackInterfaces,
             upstream_generation = upstreamGeneration,
+            // The DNS server from Settings, so the devices on the hotspot get their DNS from it with the VPN on or off.
+            dns_upstream = be.mygod.vpnhotspot.xray.XrayController.dnsServer,
             clients = buildList(allowedMacSnapshot.size) {
                 allowedMacSnapshot.forEach { mac ->
                     add(ClientConfig(

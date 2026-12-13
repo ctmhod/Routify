@@ -108,6 +108,9 @@ pub struct SessionConfig {
     pub primary_upstream_interfaces: Vec<String>,
     pub fallback_upstream_interfaces: Vec<String>,
     pub upstream_generation: u64,
+    /// The DNS server chosen in Settings. When set, clients' DNS is sent straight to it instead of to the
+    /// per-client listener, so the same server is used with the VPN on and off.
+    pub dns_upstream: Option<Ipv4Addr>,
     pub clients: Vec<ClientConfig>,
     pub ipv6_nat: Option<Ipv6NatConfig>,
 }
@@ -452,6 +455,7 @@ mod tests {
             primary_upstream_interfaces: Vec::new(),
             fallback_upstream_interfaces: Vec::new(),
             upstream_generation: 0,
+            dns_upstream: None,
             clients: Vec::new(),
             ipv6_nat: None,
         }

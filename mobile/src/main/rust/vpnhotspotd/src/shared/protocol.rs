@@ -302,6 +302,12 @@ pub fn read_session_config(config: daemon::SessionConfig) -> io::Result<SessionC
         primary_upstream_interfaces: config.primary_upstream_interfaces,
         fallback_upstream_interfaces: config.fallback_upstream_interfaces,
         upstream_generation: config.upstream_generation,
+        // The DNS server chosen in Settings. Empty or unreadable means "use Android's resolver", as before.
+        dns_upstream: config
+            .dns_upstream
+            .trim()
+            .parse::<Ipv4Addr>()
+            .ok(),
         clients,
         ipv6_nat,
     })

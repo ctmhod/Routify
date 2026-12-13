@@ -34,8 +34,8 @@ fun VpnDnsRow() {
     var editDns by remember { mutableStateOf(false) }
     PreferenceRow(
         icon = R.drawable.ic_route,
-        title = "VPN DNS server",
-        summary = "$dns (asked through the VPN). Applies next time you connect.",
+        title = "DNS server",
+        summary = "$dns (used by the devices on the hotspot, with the VPN on or off). Applies next time you connect.",
         onClick = { editDns = true },
     )
     if (editDns) {
@@ -43,10 +43,10 @@ fun VpnDnsRow() {
         val ok = XrayController.isIpv4(draft.trim())
         AlertDialog(
             onDismissRequest = { editDns = false },
-            title = { Text("VPN DNS server") },
+            title = { Text("DNS server") },
             text = {
                 Column {
-                    Text("An IPv4 address, for example 1.1.1.1 or 8.8.8.8.")
+                    Text("An IPv4 address, for example 1.1.1.1 or 8.8.8.8. The devices connected to the hotspot ask this server, whether the VPN is on or off.")
                     OutlinedTextField(
                         value = draft, onValueChange = { draft = it }, singleLine = true,
                         isError = !ok, label = { Text("DNS server") },

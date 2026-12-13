@@ -581,6 +581,7 @@ mUserResourceTracker:
                 .map(str::to_owned)
                 .collect(),
             upstream_generation: 0,
+            dns_upstream: None,
             clients: Vec::new(),
             ipv6_nat: None,
         }

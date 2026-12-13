@@ -56,6 +56,8 @@ message SessionConfig {
   repeated ClientConfig clients = 10;
   optional Ipv6NatConfig ipv6_nat = 11;
   uint64 upstream_generation = 12;
+  // The DNS server chosen in Settings. When set, the devices on the hotspot get their DNS from it, with the VPN on or off.
+  string dns_upstream = 13;
 }
 
 enum MasqueradeMode {

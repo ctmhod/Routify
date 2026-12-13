@@ -529,7 +529,7 @@ object LimitsEnforcer {
             val managed = limitedMacs.filterValues { it.first > 0 || it.second > 0 }.keys
             FairShare.caps(fair, now, rates, managed)
         } else {
-            if (fair.sampledAt != 0L) fair.reset()
+            if (fair.sampledAt >= 0L) fair.reset()
             emptyMap()
         }
         for ((ip, mac) in wanted) {

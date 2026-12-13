@@ -41,13 +41,13 @@ object FairShare {
     class State {
         var capacityDown = 0.0
         var capacityUp = 0.0
-        var sampledAt = 0L
+        var sampledAt = -1L
         val lastActive = HashMap<String, Long>()
 
         fun reset() {
             capacityDown = 0.0
             capacityUp = 0.0
-            sampledAt = 0L
+            sampledAt = -1L
             lastActive.clear()
         }
     }
@@ -67,7 +67,7 @@ object FairShare {
             aggregateDown += r.down
             aggregateUp += r.up
         }
-        val elapsed = if (state.sampledAt == 0L) 0L else (now - state.sampledAt).coerceAtLeast(0L)
+        val elapsed = if (state.sampledAt < 0L) 0L else (now - state.sampledAt).coerceAtLeast(0L)
         val decay = if (elapsed > 0L) DECAY_PER_MINUTE.pow(elapsed / 60_000.0) else 1.0
         state.capacityDown = max(state.capacityDown * decay, aggregateDown.toDouble())
         state.capacityUp = max(state.capacityUp * decay, aggregateUp.toDouble())
@@ -88,9 +88,9 @@ object FairShare {
     /** One device's share of a connection that delivered [capacity] kB/s, rounded and never above the connection. */
     private fun cap(capacity: Double, count: Int): Long {
         if (capacity <= 0.0) return 0
-        val bounded = min(capacity / count * HEADROOM, capacity)
-        // Rounded up, never down: a cap below the speed the connection has just shown would throttle a device
-        // that is doing nothing wrong.
-        return max((ceil(bounded / STEP_KB) * STEP_KB).toLong(), MIN_CAP_KB)
+        // Rounded up to the step, never down: a cap below the speed the connection has just delivered would
+        // throttle a device that is doing nothing wrong. Never above that speed either, which would be pointless.
+        val stepped = ceil(capacity / count * HEADROOM / STEP_KB) * STEP_KB
+        return max(min(stepped, capacity).toLong(), MIN_CAP_KB)
     }
 }

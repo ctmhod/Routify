@@ -21,7 +21,7 @@ class FairShareTest {
         assertEquals("every device gets the same cap", 1, shares.size)
         val cap = shares.single()
         assertTrue("a third of 3750 kB/s with headroom: $cap", cap in 1376..1408)
-        assertTrue("the caps never add up to more than the connection", cap * 3 <= 3750 + 3 * FairShare.STEP_KB)
+        assertTrue("a cap never goes above what the connection delivered: $cap", cap <= 3750)
     }
 
     @Test
@@ -57,7 +57,7 @@ class FairShareTest {
         val caps = down(0, "a" to 1000, "b" to 1000, managed = setOf("b"))
         assertEquals("only the device without a limit is in the split", 1, caps.size)
         assertFalse("b keeps the limit that was set for it", "b" in caps)
-        assertEquals("a is alone, so it is not capped", 1000L, caps.getValue("a").down)
+        assertEquals("a is alone, so its cap is the whole connection", 1000L, caps.getValue("a").down)
     }
 
     @Test

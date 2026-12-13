@@ -18,6 +18,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -48,6 +49,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalConfiguration
@@ -254,6 +256,8 @@ fun TetheringScreen(
         },
         modifier = Modifier.fillMaxSize(),
     ) {
+        // Explicitly top-aligned: the pull-to-refresh box must never centre a short list on a tall screen.
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopStart) {
         CompactSettingsColumn {
             item(key = "header_wifi_sharing") { SectionHeader(R.string.tethering_section_wifi_sharing) }
             preferenceGroup(key = "wifi_sharing") {
@@ -462,6 +466,7 @@ fun TetheringScreen(
                     }
                 }
             }
+        }
         }
     }
 

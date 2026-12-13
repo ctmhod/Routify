@@ -176,10 +176,9 @@ class CompactSettingsScope {
 
 /**
  * Non-scrolling counterpart of [SettingsList]: the same item/preferenceGroup DSL laid out in a
- * plain column that never scrolls and never shows a scrollbar. Every child is first measured at
- * its natural height, so a row with a longer summary (e.g. the Repeater row's BSSID line) gets all
- * the height its text needs and is never clipped while siblings leave space unused. Only when the
- * natural heights genuinely exceed the screen are all children shrunk proportionally.
+ * plain column that never shows a scrollbar and starts at the top. It used to squish the rows
+ * vertically when they did not fit, but the list already scrolls, so the squish could never
+ * happen and the custom layout only risked placing the rows off the top on a tall screen.
  */
 @Composable
 fun CompactSettingsColumn(
@@ -189,36 +188,13 @@ fun CompactSettingsColumn(
 ) {
     val scope = CompactSettingsScope()
     scope.content()
-    Layout(
+    Column(
         modifier = modifier
             .fillMaxSize()
-            // Normal scrolling when the rows do not fit; Compose draws no scrollbar here.
             .verticalScroll(rememberScrollState())
             .padding(contentPadding),
-        content = { for (child in scope.children) child() },
-    ) { measurables, constraints ->
-        val width = constraints.maxWidth
-        val childConstraints = constraints.copy(minWidth = width, maxWidth = width, minHeight = 0)
-        // One measure per child at its natural height (a Measurable may not be measured twice
-        // in one pass). On genuine overflow, squish the whole column visually with a uniform
-        // vertical scale: nothing is clipped, and Compose keeps pointer input in sync with the
-        // layer transform, so every row stays tappable.
-        val placeables = measurables.map { it.measure(childConstraints) }
-        val total = placeables.sumOf { it.height }
-        val boundedHeight = constraints.hasBoundedHeight
-        val scale = if (boundedHeight && total > constraints.maxHeight && total > 0) {
-            constraints.maxHeight.toFloat() / total
-        } else 1f
-        layout(width, if (boundedHeight) constraints.maxHeight else total) {
-            var y = 0f
-            for (placeable in placeables) {
-                placeable.placeWithLayer(0, (y * scale).toInt()) {
-                    scaleY = scale
-                    transformOrigin = TransformOrigin(0.5f, 0f)
-                }
-                y += placeable.height
-            }
-        }
+    ) {
+        for (child in scope.children) child()
     }
 }
 

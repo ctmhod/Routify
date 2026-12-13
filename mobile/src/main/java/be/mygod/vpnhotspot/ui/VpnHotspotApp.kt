@@ -364,7 +364,14 @@ fun VpnHotspotApp(clientViewModel: ClientViewModel) {
             for (destination in AppDestination.entries) {
                 composable(destination.route) {
                     ApConfigurationRoute(
-                        route == destination.route,
+                        // Each configuration screen says which one it is: the system hotspot, the repeater's own
+                        // hotspot or the temporary hotspot, instead of one shared "Wi-Fi configuration" title.
+                        title = when (destination) {
+                            AppDestination.ApConfiguration -> R.string.configuration_view
+                            AppDestination.RepeaterConfiguration -> R.string.title_repeater
+                            AppDestination.TemporaryHotspotConfiguration -> R.string.tethering_temp_hotspot
+                        },
+                        activeSnackbarPadding = route == destination.route,
                         apState,
                         applyApConfiguration,
                         navController,
@@ -525,6 +532,7 @@ private fun RootDestinationScaffold(
 
 @Composable
 private fun ApConfigurationRoute(
+    @StringRes title: Int,
     activeSnackbarPadding: Boolean,
     state: ApConfigurationState?,
     onApply: (suspend (SoftApConfigurationCompat) -> Boolean)?,
@@ -538,7 +546,7 @@ private fun ApConfigurationRoute(
     } else {
         val save = if (state.readOnly) null else onApply
         DestinationScaffold(
-            title = R.string.configuration_view,
+            title = title,
             activeSnackbarPadding = activeSnackbarPadding,
             onSnackbarStartPaddingChanged = onSnackbarStartPaddingChanged,
             onSnackbarBottomPaddingChanged = onSnackbarBottomPaddingChanged,

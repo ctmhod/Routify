@@ -178,7 +178,15 @@ for p in ['ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION', 'POST_NOTIFICATIONS'
     adb('shell pm grant app.routify android.permission.' + p)
 
 # --- phone, no servers at all -------------------------------------------------
-launch()
+# The launch window itself: the app icon on its tile, before the app draws.
+adb('shell am force-stop app.routify')
+adb('shell monkey -p app.routify -c android.intent.category.LAUNCHER 1')
+time.sleep(0.7)
+with open(f'{OUT}/00-splash.png', 'wb') as f:
+    f.write(subprocess.run('adb exec-out screencap -p', shell=True, capture_output=True).stdout)
+log('[00-splash] captured the launch window')
+time.sleep(8)
+dismiss_card()
 dismiss_card()
 shot('01-tethering-top')
 scroll(3)

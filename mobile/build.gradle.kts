@@ -227,8 +227,8 @@ android {
         applicationId = "app.routify"
         minSdk = 29
         targetSdk = 37
-        versionCode = 37300
-        versionName = "0.3.73"
+        versionCode = 37400
+        versionName = "0.3.74"
         // One APK for every device: no ABI splits. It carries the native code for exactly
         // three CPU types (no 32-bit x86).
         ndk {

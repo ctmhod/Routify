@@ -11,7 +11,6 @@ import android.net.MacAddress
 import android.net.wifi.OuiKeyedData
 import android.net.wifi.ScanResult
 import android.net.wifi.SoftApConfiguration
-import android.net.wifi.WpsInfo
 import android.net.wifi.p2p.WifiP2pConfig
 import android.net.wifi.p2p.WifiP2pGroup
 import android.net.wifi.p2p.WifiP2pInfo
@@ -39,7 +38,6 @@ import be.mygod.vpnhotspot.net.wifi.WifiP2pManagerHelper.requestGroupInfo
 import be.mygod.vpnhotspot.net.wifi.WifiP2pManagerHelper.requestPersistentGroupInfo
 import be.mygod.vpnhotspot.net.wifi.WifiP2pManagerHelper.requestP2pState
 import be.mygod.vpnhotspot.net.wifi.WifiP2pManagerHelper.setVendorElements
-import be.mygod.vpnhotspot.net.wifi.WifiP2pManagerHelper.startWps
 import be.mygod.vpnhotspot.net.wifi.WifiSsidCompat
 import be.mygod.vpnhotspot.root.RepeaterCommands
 import be.mygod.vpnhotspot.root.RootManager
@@ -238,23 +236,6 @@ class RepeaterService : Service(), CoroutineScope {
             } catch (e: Exception) {
                 Timber.w(e)
                 null
-            }
-        }
-
-        fun startWps(pin: String? = null) {
-            val service = service ?: return
-            if (active.value) service.launch {
-                val reason = service.p2pManager.startWps(service.channel ?: return@launch SmartSnackbar.make(
-                    R.string.repeater_failure_disconnected).show(), WpsInfo().apply {
-                    setup = if (pin == null) WpsInfo.PBC else {
-                        this.pin = pin
-                        WpsInfo.KEYPAD
-                    }
-                })
-                if (reason == null) SmartSnackbar.make(
-                        if (pin == null) R.string.repeater_wps_success_pbc else R.string.repeater_wps_success_keypad)
-                        .shortToast().show()
-                else SmartSnackbar.make(service.formatReason(R.string.repeater_wps_failure, reason)).show()
             }
         }
 

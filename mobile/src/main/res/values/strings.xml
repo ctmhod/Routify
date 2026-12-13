@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">Routify</string>
+    <string name="undo">Undo</string>
+    <string name="server_removed">Server removed</string>
     <string name="title_repeater">Repeater</string>
     <!-- Android translation-index match: packages/apps/Settings/res/values/strings.xml:4063 -->
     <string name="title_tethering">Tethering</string>
@@ -19,18 +21,14 @@
     <string name="repeater_feature_wifi_direct_r2">WPA3-SAE</string>
     <string name="repeater_wps">WPS (insecure)</string>
     <!-- Android translation-index match: frameworks/base/core/res/res/values/strings.xml:4593 -->
-    <string name="repeater_wps_dialog_title">Enter PIN</string>
-    <string name="repeater_wps_dialog_pbc">Push Button</string>
     <string name="repeater_wps_success_pbc">Press the WPS button on your device within the next 2 minutes to connect it.</string>
     <string name="repeater_wps_success_keypad">PIN registered</string>
     <string name="repeater_wps_failure">Failed to start WPS (reason: %s)</string>
-    <string name="repeater_configure_failure">No valid configuration found. Start the repeater first.</string>
     <string name="repeater_configuration_method">Configuration method</string>
     <string name="repeater_configuration_method_framework">Framework</string>
     <string name="repeater_configuration_method_supplicant">Supplicant</string>
     <string name="repeater_configuration_method_framework_summary">Creates the network through Android framework APIs. Some framework restrictions still apply</string>
     <string name="repeater_configuration_method_supplicant_summary">Creates the network through &lt;tt&gt;wpa_supplicant&lt;/tt&gt; directly. Android may persist the network in system storage.&lt;br&gt;Supplicant version: %s</string>
-    <string name="repeater_clean_pog_failure">Failed to remove redundant P2P group (reason: %s)</string>
 
     <string name="repeater_p2p_unavailable">Wi\u2011Fi Direct is unavailable. Turn on Wi\u2011Fi.</string>
     <!-- Android translation-index match: packages/apps/Settings/res/values/strings.xml:4720 -->
@@ -46,9 +44,7 @@
     <string name="repeater_failure_reason_unsupported_operation">unsupported operation</string>
     <string name="repeater_failure_disconnected">Service unavailable. Try again later</string>
     <string name="repeater_missing_location_permissions">Repeater needs the precise location permission.</string>
-    <string name="repeater_location_off">Because of system limits, turning Location off can stop features from working and use more battery.</string>
     <!-- Android translation-index match: frameworks/base/packages/VpnDialogs/res/values/strings.xml:89 -->
-    <string name="repeater_location_off_configure">Configure</string>
 
     <string name="tethering_temp_hotspot">Temporary Wi\u2011Fi hotspot</string>
     <string name="tethering_location_off">This feature requires location to be turned on</string>
@@ -208,57 +204,19 @@
     <string name="tethering_static_ip">Static IP</string>
     <string name="tethering_static_ip_help">Enter one IPv4 or IPv6 address per line. Add /prefix when needed, for example 10.0.0.1/24 or fd00::1/64. Without /prefix, the address is added as a single host.</string>
 
-    <string name="connected_state_incomplete">" (connecting)"</string>
-    <string name="connected_state_valid">" (reachable)"</string>
-    <string name="connected_state_failed">" (lost)"</string>
 
     <string name="clients_empty">No clients connected</string>
-    <string name="clients_popup_nickname">Nickname…</string>
     <!-- Android translation-index match: frameworks/base/packages/SettingsLib/res/values/strings.xml:1421 -->
     <string name="clients_nickname_hint">Nickname</string>
     <!-- Android translation-index match: packages/apps/Dialer/java/com/android/dialer/historyitemactions/res/values/strings.xml:37 -->
     <string name="clients_popup_block">Block</string>
     <string name="clients_popup_block_service_inactive">This client will be blocked when service for this interface is turned on</string>
     <!-- Android translation-index match: frameworks/base/core/res/res/values/strings.xml:6262 -->
-    <string name="clients_popup_unblock">Unblock</string>
-    <string name="clients_popup_stats">Stats…</string>
     <string name="clients_mac_lookup_unexpected_error">Server returned error for %1$s: %2$s</string>
     <string name="clients_nickname_title">Nickname for %s</string>
-    <string name="clients_stats_title">Stats for %1$s</string>
-    <string name="clients_stats_empty">No traffic recorded</string>
-    <string name="clients_stats_since">Since %1$s</string>
     <!-- Android translation-index match: packages/apps/Settings/res/values/arrays.xml:464 -->
-    <string name="clients_stats_ipv4">IPv4</string>
     <!-- Android translation-index match: packages/apps/Settings/res/values/strings.xml:2516 -->
-    <string name="clients_stats_dns">DNS</string>
-    <string name="clients_stats_nat66_tcp">NAT66 TCP</string>
-    <string name="clients_stats_nat66_udp">NAT66 UDP</string>
-    <string name="clients_stats_nat66_icmpv6">NAT66 ICMPv6</string>
-    <plurals name="clients_stats_connections">
-        <item quantity="one">: 1 connection</item>
-        <item quantity="other">: %1$s connections</item>
-    </plurals>
-    <string name="clients_stats_sent_bytes">\nSent %1$s</string>
-    <string name="clients_stats_received_bytes">\nReceived %1$s</string>
-    <plurals name="clients_stats_dns_queries">
-        <item quantity="one">\nSent 1 query, %2$s</item>
-        <item quantity="other">\nSent %1$s queries, %2$s</item>
-    </plurals>
-    <plurals name="clients_stats_dns_responses">
-        <item quantity="one">\nReceived 1 response, %2$s</item>
-        <item quantity="other">\nReceived %1$s responses, %2$s</item>
-    </plurals>
-    <plurals name="clients_stats_message_2">
-        <item quantity="one">\nSent 1 packet, %2$s</item>
-        <item quantity="other">\nSent %1$s packets, %2$s</item>
-    </plurals>
-    <plurals name="clients_stats_message_3">
-        <item quantity="one">\nReceived 1 packet, %2$s</item>
-        <item quantity="other">\nReceived %1$s packets, %2$s</item>
-    </plurals>
 
-    <string name="settings_upstream">Upstream</string>
-    <string name="settings_downstream">Downstream</string>
     <string name="settings_service_masquerade">IPv4 masquerade mode</string>
     <!-- Android translation-index match: frameworks/base/packages/SettingsLib/res/values/strings.xml:51 -->
     <string name="settings_service_masquerade_none">None</string>
@@ -290,20 +248,10 @@
     <string name="settings_service_wifi_lock_none_summary">Use the system default Wi\u2011Fi power behavior to save battery.</string>
     <string name="settings_service_wifi_lock_high_perf_v29_summary">Reduce packet latency for cases such as voice calls after the screen turns off. Requires hardware support. On Android 14 and newer, this deprecated mode is replaced with low latency mode.</string>
     <string name="settings_service_wifi_lock_low_latency_summary">Optimize for latency-sensitive uses such as gaming or virtual reality. May reduce battery life, throughput, Wi\u2011Fi scanning frequency, roaming quality, and location accuracy. Requires hardware support and this app running in the foreground with screen on.</string>
-    <string name="settings_service_clean">Clean/reapply routing rules</string>
-    <string name="settings_service_clean_summary">Apply changed settings to the services that are running now. This can also fix rare timing problems.</string>
     <!-- Android translation-index match: frameworks/base/packages/SettingsLib/res/values/strings.xml:664 -->
     <string name="settings_system_tether_offload">Tethering hardware acceleration</string>
     <string name="settings_system_tether_offload_summary">Shortcut to system Developer options. Turning this off is often needed for VPN tethering over system tethering, but it can reduce battery life while tethering is active.</string>
-    <string name="settings_misc">Other</string>
     <!-- Android translation-index match: packages/apps/Settings/res/values/strings.xml:4162 -->
-    <string name="settings_help">Help</string>
-    <string name="settings_misc_logcat">Export debug information</string>
-    <string name="settings_misc_logcat_summary">Save logs to share when reporting a problem</string>
-    <string name="settings_misc_source">Project homepage at GitHub</string>
-    <string name="settings_misc_source_summary">Read manual, star, submit issues and contribute</string>
-    <string name="settings_misc_donate">Donate</string>
-    <string name="settings_misc_donate_summary">Support the project</string>
 
     <string name="notification_tethering_title">VPN tethering</string>
     <string name="notification_channel_tethering">VPN Tethering Service</string>

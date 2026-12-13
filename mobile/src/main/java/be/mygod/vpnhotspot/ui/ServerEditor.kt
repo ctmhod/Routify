@@ -55,7 +55,7 @@ private fun SectionHeader(text: String) {
 
 /** Edit screen for one saved server. Saving the server in use reconnects the VPN with the new settings. */
 @Composable
-fun ServerEditor(start: XrayServer, inUse: Boolean, onClose: () -> Unit, onSave: (XrayServer) -> Unit, isNew: Boolean = false) {
+fun ServerEditor(start: XrayServer, inUse: Boolean, onClose: () -> Unit, onSave: (XrayServer) -> Unit) {
     var s by remember { mutableStateOf(start) }
     var port by remember { mutableStateOf(start.port.toString()) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -67,7 +67,7 @@ fun ServerEditor(start: XrayServer, inUse: Boolean, onClose: () -> Unit, onSave:
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = onClose) { Text("Close") }
                     Text(
-                        if (isNew) "Add server by hand" else "Edit server (${s.protocol})",
+                        "Edit server (${s.protocol})",
                         Modifier.weight(1f),
                         style = MaterialTheme.typography.titleMedium,
                         textAlign = TextAlign.Center,
@@ -88,7 +88,6 @@ fun ServerEditor(start: XrayServer, inUse: Boolean, onClose: () -> Unit, onSave:
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (inUse) Text("This server is connected. Saving applies the changes and reconnects the VPN.", style = MaterialTheme.typography.bodySmall)
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    if (isNew) Pick("Protocol", s.protocol, listOf("vless", "vmess")) { s = s.copy(protocol = it) }
                     SectionHeader("SERVER")
                     field("Remarks", s.name, { s = s.copy(name = it) })
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

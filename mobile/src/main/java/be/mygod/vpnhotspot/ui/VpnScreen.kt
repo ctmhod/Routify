@@ -18,6 +18,8 @@ import androidx.compose.ui.unit.dp
 import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import be.mygod.vpnhotspot.R
+import be.mygod.vpnhotspot.widget.SmartSnackbar
 import be.mygod.vpnhotspot.xray.PhoneVpn
 import be.mygod.vpnhotspot.xray.XrayController
 import be.mygod.vpnhotspot.xray.XrayServer
@@ -26,8 +28,8 @@ import be.mygod.vpnhotspot.xray.XrayServer
 @Composable
 fun VpnScreen(hotspotIfaces: Collection<String>) {
     val context = LocalContext.current
-    var text by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
+    var text by rememberSaveable { mutableStateOf("") }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
     var links by remember { mutableStateOf(XrayController.savedLinks()) }
     var selected by remember { mutableIntStateOf(XrayController.selected) }
     val running by XrayController.running.collectAsState()
@@ -166,7 +168,7 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
     var showLog by remember { mutableStateOf(false) }
     if (showLog) AlertDialog(
         onDismissRequest = { showLog = false },
-        title = { Text("Error log") },
+        title = { Text("VPN log") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(logText.ifBlank { "No errors" }, style = MaterialTheme.typography.bodySmall)
@@ -180,7 +182,7 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(if (running) "Connected" else "Disconnected", style = MaterialTheme.typography.titleMedium)
-                        Text("TCP, DNS and UDP", style = MaterialTheme.typography.bodySmall)
+                        if (running) Text("TCP, DNS and UDP", style = MaterialTheme.typography.bodySmall)
                         Text(when {
                             XrayController.deviceOnly -> "This device only"
                             XrayController.phoneVpn -> "This device and other devices"
@@ -232,11 +234,19 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
                         }
                         TextButton(onClick = { editing = i }, enabled = s != null) { Text("Edit") }
                         TextButton(onClick = {
+                            val before = links
+                            val selectedBefore = selected
                             links = links.filterIndexed { j, _ -> j != i }
                             XrayController.saveLinks(links)
                             if (i < selected) selected -= 1
                             if (selected >= links.size) selected = 0
                             XrayController.selected = selected
+                            SmartSnackbar.make(R.string.server_removed).action(R.string.undo) {
+                                links = before
+                                XrayController.saveLinks(before)
+                                selected = selectedBefore
+                                XrayController.selected = selectedBefore
+                            }.show()
                         }) { Text("Remove") }
                     }
                 }
@@ -312,7 +322,7 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Error log", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                    Text("VPN log", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                     if (logLines.isNotEmpty()) TextButton(onClick = { showLog = true }) {
                         Text("Show all ${logLines.size}")
                     }
@@ -322,7 +332,7 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
                 else logLines.takeLast(7).forEach {
                     Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (logLines.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = {
                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         cm.setPrimaryClip(android.content.ClipData.newPlainText("Routify log", logText))

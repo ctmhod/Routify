@@ -382,7 +382,7 @@ fun TetheringScreen(
                 }
                 row(R.string.tethering_manage) {
                     PreferenceRow(
-                        icon = R.drawable.ic_add,
+                        icon = R.drawable.ic_tune,
                         iconTint = MaterialTheme.colorScheme.secondary,
                         title = stringResource(R.string.tethering_manage),
                         summary = if (manageOffloadEnabled) {

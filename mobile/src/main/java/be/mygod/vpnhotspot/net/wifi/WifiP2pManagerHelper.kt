@@ -3,7 +3,6 @@ package be.mygod.vpnhotspot.net.wifi
 import android.annotation.SuppressLint
 import android.net.MacAddress
 import android.net.wifi.ScanResult
-import android.net.wifi.WpsInfo
 import android.net.wifi.p2p.WifiP2pConfig
 import android.net.wifi.p2p.WifiP2pGroup
 import android.net.wifi.p2p.WifiP2pGroupList
@@ -36,24 +35,6 @@ object WifiP2pManagerHelper {
     suspend fun WifiP2pManager.setVendorElements(c: WifiP2pManager.Channel,
                                                  ve: List<ScanResult.InformationElement>): Int? =
         actionListener { setVendorElements(c, ve, it) }
-
-    /**
-     * Available since Android 4.3.
-     *
-     * Source: https://android.googlesource.com/platform/frameworks/base/+/android-4.3_r0.9/wifi/java/android/net/wifi/p2p/WifiP2pManager.java#958
-     */
-    @JvmStatic
-    val startWps by lazy {
-        try {
-            WifiP2pManager::class.java.getDeclaredMethod("startWps",
-                    WifiP2pManager.Channel::class.java, WpsInfo::class.java, WifiP2pManager.ActionListener::class.java)
-        } catch (_: NoSuchMethodException) {
-            app.logEvent("NoSuchMethod_startWps")
-            null
-        }
-    }
-    suspend fun WifiP2pManager.startWps(c: WifiP2pManager.Channel, wps: WpsInfo): Int? =
-        actionListener { startWps!!(this, c, wps, it) }
 
     /**
      * Create/remove a P2P group. Returns null on success or the `WifiP2pManager` failure reason.

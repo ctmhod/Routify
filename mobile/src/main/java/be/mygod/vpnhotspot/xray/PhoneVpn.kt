@@ -237,8 +237,9 @@ class PhoneVpnService : VpnService() {
 
     private fun startTunnel(port: Int, allowList: Boolean) {
         stopTunnel()
+        // IPv4 only: the tunnel carries no IPv6 address and no ::/0 route, so nothing is sent over IPv6 through it.
         val b = Builder().setSession("Routify").setMtu(1500)
-            .addAddress("198.18.0.1", 32).addAddress("fc00::1", 128)
+            .addAddress("198.18.0.1", 32)
             .addDnsServer("198.18.0.2")
         if (allowList) {
             // Root mode: the sharing Xray runs as root, and root is not an app, so a list of apps keeps it out of the VPN
@@ -252,7 +253,6 @@ class PhoneVpnService : VpnService() {
             check(n > 0) { "no apps to route" }
         } else b.addDisallowedApplication(packageName)
         for ((ip, len) in PhoneVpn.routes()) b.addRoute(ip, len)
-        b.addRoute("::", 0)
         val fd = b.establish() ?: error("Android refused the VPN interface")
         tun = fd
         val cfg = File(getDir("xray", MODE_PRIVATE), "tun.yml")
@@ -260,7 +260,6 @@ class PhoneVpnService : VpnService() {
             tunnel:
               mtu: 1500
               ipv4: 198.18.0.1
-              ipv6: 'fc00::1'
             socks5:
               port: $port
               address: 127.0.0.1

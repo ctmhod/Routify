@@ -316,6 +316,11 @@ if (Build.VERSION.SDK_INT >= 30) row(R.string.settings_service_temp_hotspot_use_
             }
             }
         }
+        item(key = "sec_look") {
+            PreferenceGroup(title = "Appearance") {
+                row("routify_theme") { ThemeRow() }
+            }
+        }
         item(key = "sec_about") {
             PreferenceGroup(title = "About") {
                 row("routify_update") { UpdateRow() }
@@ -424,6 +429,32 @@ private fun SettingsPreview() {
     VpnHotspotPreviewSurface {
         SettingsScreen(snackbarHostState = remember { SnackbarHostState() })
     }
+}
+
+@Composable
+private fun ThemeRow() {
+    val mode = be.mygod.vpnhotspot.ui.theme.rememberThemeMode()
+    var selecting by rememberSaveable { mutableStateOf(false) }
+    val names = listOf("Auto (follow system)", "Light", "Dark")
+    PreferenceRow(
+        icon = R.drawable.ic_star,
+        title = "Theme",
+        summary = names[mode.coerceIn(0, 2)],
+        onClick = { selecting = true },
+    )
+    if (selecting) PreferenceSelectionSheet(
+        title = "Theme",
+        entryCount = names.size,
+        selectedIndex = mode.coerceIn(0, 2),
+        entryLabel = names::get,
+        entrySummary = { when (it) {
+            0 -> AnnotatedString("Follows the phone's light or dark setting.")
+            1 -> AnnotatedString("Always light, whatever the phone is set to.")
+            else -> AnnotatedString("Always dark, whatever the phone is set to.")
+        } },
+        onDismissRequest = { selecting = false },
+        onSelect = { be.mygod.vpnhotspot.ui.theme.ThemeMode.mode = it },
+    )
 }
 
 @Composable

@@ -2,6 +2,9 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">Routify</string>
     <string name="undo">Undo</string>
+    <string name="repeater_starting">Starting the repeater\u2026</string>
+    <string name="repeater_starting_retry">Starting the repeater\u2026 Trying again (%1$d of 8).</string>
+    <string name="repeater_off">Off</string>
     <string name="server_removed">Server removed</string>
     <string name="title_repeater">Repeater</string>
     <!-- Android translation-index match: packages/apps/Settings/res/values/strings.xml:4063 -->

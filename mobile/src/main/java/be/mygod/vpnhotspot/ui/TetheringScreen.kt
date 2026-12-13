@@ -259,8 +259,27 @@ fun TetheringScreen(
             preferenceGroup(key = "wifi_sharing") {
                 if (showRepeater) {
                     val active = repeaterActive == true
+                    // The switch follows the tap straight away, and while the group is being created a small
+                    // spinner sits exactly where the switch is. Before, the switch fell back to off until the
+                    // service reported in and then jumped on, which read as the row shaking.
+                    var requested by rememberSaveable { mutableStateOf<Boolean?>(null) }
+                    LaunchedEffect(repeaterActive, requested) {
+                        if (requested != null && repeaterActive == requested) requested = null
+                    }
+                    LaunchedEffect(requested) {
+                        if (requested != null) {
+                            // Never leave the switch waiting: after this the row shows what the service says.
+                            kotlinx.coroutines.delay(45_000)
+                            requested = null
+                        }
+                    }
+                    val starting = requested == true && repeaterActive != true
                     val toggleRepeater: () -> Unit = {
-                        if (active) onStopRepeater() else BatteryAsk.gate(context) {
+                        if (active || requested == true) {
+                            requested = false
+                            onStopRepeater()
+                        } else BatteryAsk.gate(context) {
+                            requested = true
                             startRepeater(if (Build.VERSION.SDK_INT >= 33) {
                                 Manifest.permission.NEARBY_WIFI_DEVICES
                             } else Manifest.permission.ACCESS_FINE_LOCATION)
@@ -270,17 +289,18 @@ fun TetheringScreen(
                         TetheringRow(
                             icon = R.drawable.ic_router,
                             title = stringResource(R.string.title_repeater),
-                            // No moving circle on this row: the Repeater shows what it is doing with the switch and
-                            // one line of text. That line is always there, so the row keeps its height while the
-                            // group is being created (a height change re-lays out the whole list, which is what looked
-                            // like the card shaking).
-                            summary = if (active && repeaterGroup == null) {
-                                AnnotatedString(if (repeaterRetry > 0) {
-                                    "Starting the group... Trying again (try $repeaterRetry of 8)."
-                                } else "Starting the group...")
-                            } else repeaterSummary(context, repeaterGroup, ifaceLookup, linkStyles)
-                                ?: AnnotatedString("Off"),
-                            checked = active,
+                            // One line of text in every state, so the row keeps its height while the group is
+                            // being created instead of re-laying out the whole list.
+                            summary = when {
+                                starting || (active && repeaterGroup == null) -> AnnotatedString(
+                                    if (repeaterRetry > 0) stringResource(
+                                        R.string.repeater_starting_retry, repeaterRetry)
+                                    else stringResource(R.string.repeater_starting))
+                                else -> repeaterSummary(context, repeaterGroup, ifaceLookup, linkStyles)
+                                    ?: AnnotatedString(stringResource(R.string.repeater_off))
+                            },
+                            checked = requested ?: active,
+                            starting = starting,
                             onClick = onConfigureRepeater,
                             onCheckedChange = toggleRepeater,
                         )
@@ -620,6 +640,7 @@ private fun TetheringRow(
     checked: Boolean,
     enabled: Boolean = true,
     switchEnabled: Boolean = enabled,
+    starting: Boolean = false,
     onClick: () -> Unit,
     onCheckedChange: (() -> Unit)? = null,
 ) {
@@ -653,6 +674,7 @@ private fun TetheringRow(
                     checked = checked,
                     modifier = switchFocusModifier,
                     enabled = switchEnabled,
+                    starting = starting,
                     onCheckedChange = { onCheckedChange() },
                 )
             },

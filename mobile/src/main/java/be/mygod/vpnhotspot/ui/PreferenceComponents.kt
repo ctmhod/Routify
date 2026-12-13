@@ -34,6 +34,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItemDefaults
@@ -471,6 +472,7 @@ fun PreferenceSplitSwitch(
     checked: Boolean,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    starting: Boolean = false,
     onCheckedChange: (Boolean) -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -511,7 +513,10 @@ fun PreferenceSplitSwitch(
                 },
             contentAlignment = Alignment.Center,
         ) {
-            PreferenceSwitch(
+            if (starting) CircularProgressIndicator(
+                modifier = Modifier.size(20.dp).clearAndSetSemantics { },
+                strokeWidth = 2.dp,
+            ) else PreferenceSwitch(
                 checked = checked,
                 modifier = Modifier.clearAndSetSemantics { },
                 enabled = enabled,

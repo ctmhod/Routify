@@ -32,11 +32,13 @@ object PhoneVpn {
      * when the server stops answering and joins it again when it answers. With "Block until it works" the tunnel stays up
      * and traffic waits (the caller does not call this). Runs on the watcher thread.
      */
-    fun failover() {
+    fun failover(busy: Boolean = false) {
         val port = lastPort
         if (port < 0) return
         val up = PhoneVpnService.instance?.isUp() == true
         if (!up && !offForFailure) return
+        // While the link is carrying a download, a slow test is not an outage: this device stays on the VPN.
+        if (busy && !offForFailure) { failCount = 0; return }
         val bad = serverCheck(port)
         if (offForFailure) {
             if (bad.isEmpty()) {
@@ -76,9 +78,13 @@ object PhoneVpn {
         return if (b.isEmpty()) "" else a
     }
 
-    /** One tiny request through the tunnel, used every couple of seconds. Give a fast answer; callers confirm a failure with [serverCheck]. */
+    /**
+     * One tiny request through the tunnel, used every ten seconds. Give an answer quickly, but not so quickly that a
+     * busy link looks dead: a fresh connection to the server on a full uplink needs more than four seconds.
+     * Callers confirm a failure with [serverCheck].
+     */
     fun quickCheck(port: Int): String =
-        serverCheckOne(port, byteArrayOf(5, 1, 0, 1, 1, 1, 1, 1, 0, 80), "1.1.1.1", 1500, 4000)
+        serverCheckOne(port, byteArrayOf(5, 1, 0, 1, 1, 1, 1, 1, 0, 80), "1.1.1.1", 2500, 8000)
 
     private fun serverCheckOne(port: Int, connectReq: ByteArray, hostHeader: String, connectMs: Int = 3000, readMs: Int = 12000): String {
         try {

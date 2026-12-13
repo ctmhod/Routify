@@ -727,6 +727,13 @@ object XrayController {
     @Volatile private var watching = false
     @Volatile private var lastProblem: String? = null
 
+    /** Bytes this phone has moved in total, or -1 when Android does not report it. Only used to tell a busy link from a dead one. */
+    private fun totalMoved(): Long = try {
+        val rx = android.net.TrafficStats.getTotalRxBytes()
+        val tx = android.net.TrafficStats.getTotalTxBytes()
+        if (rx < 0 || tx < 0) -1L else rx + tx
+    } catch (_: Throwable) { -1L }
+
     /** While connected, watches Xray's log so a broken server shows a clear message instead of a silent "on". */
     fun startWatcher() {
         if (watching) return
@@ -737,25 +744,48 @@ object XrayController {
             try {
                 var tick = 0
                 var fails = 0
-                var healthFails = 0
                 var paused = false
+                val health = HealthGate()
+                // The last five samples of this phone's total traffic, one per tick, so "did anything move in the last
+                // ten seconds" can be answered without trusting one small test request.
+                val traffic = ArrayDeque<Long>()
+                var busyLogged = false
+                fun movedLast10s(): Long {
+                    if (traffic.size < 5) return -1L
+                    val first = traffic.first(); val last = traffic.last()
+                    return if (first < 0 || last < 0) -1L else last - first
+                }
                 val restartTimes = ArrayDeque<Long>()
                 fun restarts() = try { File(dir, "restarts").takeIf { it.exists() }?.readLines()?.size ?: 0 } catch (_: Throwable) { 0 }
                 var seenRestarts = restarts()
                 while (_running.value) {
                     Thread.sleep(2500)
                     tick++
+                    traffic.addLast(totalMoved())
+                    while (traffic.size > 5) traffic.removeFirst()
+                    val moved = movedLast10s()
+                    val busy = moved >= HealthGate.DEFAULT_BUSY_BYTES
+                    if (busy && !busyLogged) {
+                        busyLogged = true
+                        appendLog("Health: the tunnel is carrying data (${moved / 1024} KB in the last 10 s), so a slow check is not a failure and nothing is restarted")
+                    } else if (!busy && busyLogged) {
+                        busyLogged = false
+                        appendLog("Health: traffic stopped, checking the tunnel again")
+                    }
                     val rs = restarts()
                     if (rs > seenRestarts) {
                         appendLog("Xray stopped by itself and was restarted automatically (restart $rs). ${logExcerpt("xray.log")}")
                         seenRestarts = rs
                     }
                     if (tick % 12 == 0 && !blockOnFail) {
-                        try { PhoneVpn.failover() } catch (_: Throwable) { }
+                        // A busy link is not a dead server: this device stays on the VPN while data is moving.
+                        try { PhoneVpn.failover(busy) } catch (_: Throwable) { }
                     }
                     if (tick % 12 == 0 && !blockOnFail) {
                         val st = try { File(dir, "state").readText().trim() } catch (_: Throwable) { "" }
-                        if (st == "waiting" || st == "running") {
+                        // Same rule as the health check below: while the tunnel carries a download, one slow test is
+                        // not an outage, so other devices are not taken off the VPN in the middle of a download.
+                        if (st == "waiting" || (st == "running" && !busy)) {
                             val bad = PhoneVpn.serverCheck(CHECK_PORT)
                             if (st == "waiting" && bad.isEmpty()) {
                                 kotlinx.coroutines.runBlocking { applyRules(true) }
@@ -771,25 +801,29 @@ object XrayController {
                                     refresh()
                                 }
                             } else if (bad != waitReason) { waitReason = bad; refresh() }
-                        }
+                        } else if (st == "running") fails = 0
                     }
-                    // Every 10 s, not every 2.5 s: a check this often on a mobile connection failed now and then and
-                    // restarted the tunnel, which is what "the internet keeps dropping" looked like.
-                    if (keepHealthy && tick % 4 == 0 &&
+                    // Every 10 s, and only while the tunnel is quiet: during a download the link is full and a small
+                    // test request can take longer than its own timeout, which says nothing about the tunnel. Restarting
+                    // on that is what cut a working connection for a few seconds.
+                    if (keepHealthy && tick % 4 == 0 && !busy &&
                             try { File(dir, "state").readText().trim() } catch (_: Throwable) { "" } == "proxy") {
                         if (!networkUp()) {
                             if (!paused) { paused = true; appendLog("Health: no network, checks paused until it is back") }
-                            healthFails = 0
+                            health.reset()
                         } else {
                             if (paused) { paused = false; appendLog("Health: network is back, checking again") }
                             val dead = proxyProc?.isAlive == false
-                            // Every 2.5 s: a tiny request. A failed one is confirmed with the full two-target check before it counts.
+                            // A tiny request, confirmed with the full two-target check before it counts as a failure.
                             val bad = if (dead) "the engine stopped" else PhoneVpn.quickCheck(SOCKS_PORT).let { if (it.isEmpty()) "" else PhoneVpn.serverCheck(SOCKS_PORT) }
-                            healthFails = if (bad.isEmpty()) 0 else healthFails + 1
-                            // A live engine gets about half a minute of real trouble (three checks in a row) before it
-                            // is restarted. One failed check is not enough: that restart cut the connection for nothing.
-                            if (healthFails >= (if (dead) 1 else 3)) {
-                                healthFails = 0
+                            val act = if (dead) bad.isNotEmpty() else health.onSample(moved, bad.isNotEmpty())
+                            if (bad.isNotEmpty() && !dead && health.count == 1) {
+                                appendLog("Health: the tunnel did not answer a small test ($bad) while no data was moving; watching (1/3)")
+                            }
+                            // A live engine needs three quiet failures in a row, about half a minute of nothing moving
+                            // and no answer, before it is restarted.
+                            if (act) {
+                                health.reset()
                                 val now = android.os.SystemClock.elapsedRealtime()
                                 while (restartTimes.isNotEmpty() && now - restartTimes.first() > 600_000) restartTimes.removeFirst()
                                 val sv = lastServer
@@ -798,7 +832,7 @@ object XrayController {
                                     _message.value = "Connected, but the server does not answer: $bad"
                                 } else {
                                     restartTimes.addLast(now)
-                                    appendLog("Health: tunnel stalled ($bad), reconnecting (restart ${restartTimes.size})")
+                                    appendLog("Health: tunnel stalled ($bad), reconnecting (restart ${restartTimes.size}); no data moved in the last 10 s")
                                     _message.value = "Reconnecting..."
                                     kotlinx.coroutines.runBlocking { startProxy(sv) }
                                 }

@@ -263,13 +263,30 @@ if scroll_to('Error log'):
 else:
     log('MISSING error log row')
 
+# Theme: the proof that the choice changes the app, not only a stored value.
+scroll(8, up=True)
+if scroll_to('Theme'):
+    shot('50-theme-sheet')
+    if tap('Light'):
+        time.sleep(2)
+        shot('51-theme-light')
+    if scroll_to('Theme'):
+        if tap('Dark'):
+            time.sleep(2)
+            shot('52-theme-dark')
+    if scroll_to('Theme'):
+        if tap('Auto (follow system)'):
+            time.sleep(1)
+else:
+    log('MISSING theme row')
+
 # --- phone, with saved servers whose values are long --------------------------
 seed([LONG, SHORT])
 launch()
 dismiss_card()
 nav(2)
 shot('31-vpn-servers-long')
-if tap('Edit'):
+if tap('Edit this server'):
     shot('32-server-editor')
     scroll(3)
     shot('33-server-editor-bottom')

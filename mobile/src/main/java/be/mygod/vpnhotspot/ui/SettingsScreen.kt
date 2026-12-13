@@ -437,7 +437,7 @@ private fun ThemeRow() {
     var selecting by rememberSaveable { mutableStateOf(false) }
     val names = listOf("Auto (follow system)", "Light", "Dark")
     PreferenceRow(
-        icon = R.drawable.ic_star,
+        icon = R.drawable.ic_theme,
         title = "Theme",
         summary = names[mode.coerceIn(0, 2)],
         onClick = { selecting = true },
@@ -453,7 +453,7 @@ private fun ThemeRow() {
             else -> AnnotatedString("Always dark, whatever the phone is set to.")
         } },
         onDismissRequest = { selecting = false },
-        onSelect = { be.mygod.vpnhotspot.ui.theme.ThemeMode.mode = it },
+        onSelect = { be.mygod.vpnhotspot.ui.theme.setThemeMode(it) },
     )
 }
 

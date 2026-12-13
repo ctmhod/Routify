@@ -9,9 +9,8 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.foundation.isSystemInDarkTheme
 import android.content.SharedPreferences
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import be.mygod.vpnhotspot.App.Companion.app
@@ -89,20 +88,22 @@ object ThemeMode {
         set(value) = app.pref.edit().putInt(KEY, value).apply()
 }
 
-/** The choice as it is stored now, recomposing every screen that uses it when it changes. */
-@Composable
-fun rememberThemeMode(): Int {
-    var mode by remember { mutableIntStateOf(ThemeMode.mode) }
-    DisposableEffect(Unit) {
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == ThemeMode.KEY) mode = ThemeMode.mode
-        }
-        app.pref.registerOnSharedPreferenceChangeListener(listener)
-        mode = ThemeMode.mode
-        onDispose { app.pref.unregisterOnSharedPreferenceChangeListener(listener) }
-    }
-    return mode
+/**
+ * The choice in memory, so picking one repaints every screen at once, with no restart and no wait for a
+ * preference callback. The preference is only what survives closing the app.
+ */
+object ThemeState {
+    var mode by mutableStateOf(ThemeMode.mode)
 }
+
+fun setThemeMode(mode: Int) {
+    ThemeMode.mode = mode
+    ThemeState.mode = mode
+}
+
+/** The choice as it is shown now; reading it recomposes everything that depends on the theme. */
+@Composable
+fun rememberThemeMode(): Int = ThemeState.mode
 
 @Composable
 fun isDarkTheme(): Boolean = when (rememberThemeMode()) {

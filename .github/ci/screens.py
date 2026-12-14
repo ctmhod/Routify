@@ -252,7 +252,7 @@ if scroll_to('Theme'):
     shot('28-sheet-theme')
     back()
 scroll(8, up=True)
-if scroll_to('Check updates'):
+if scroll_to('Check for updates'):
     time.sleep(4)
     shot('29-update-dialog')
     back()

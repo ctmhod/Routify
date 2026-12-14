@@ -1,0 +1,85 @@
+name: Verify v0.3.75 About and update dialogs
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  about:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Fetch the published APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mkdir -p out
+          gh release download v0.3.75 -n Routify.apk -D out
+          cp out/Routify.apk /tmp/test.apk
+          sha256sum /tmp/test.apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: About rows, privacy dialog, share and update check
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          profile: pixel_5
+          disable-animations: true
+          script: PFX=about APK=/tmp/test.apk python3 .github/ci/about-verify.py
+      - name: Upload about output
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: about
+          path: |
+            shots-about
+            report-about.txt
+          retention-days: 7
+
+  updates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - name: Fetch the published APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mkdir -p out
+          gh release download v0.3.75 -n Routify.apk -D out
+          cp out/Routify.apk /tmp/test.apk
+          sha256sum /tmp/test.apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: x86_64 emulator, Android 11 (the published APK)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          profile: pixel_5
+          disable-animations: true
+          script: PFX=x86_64-api30 EXPECT_ABI=x86_64 bash .github/ci/run-abi-test.sh
+      - name: Upload test output
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-output
+          path: |
+            shots-*
+            report-*.txt
+          retention-days: 7

@@ -99,9 +99,21 @@ adb('shell monkey -p app.routify -c android.intent.category.LAUNCHER 1')
 time.sleep(9)
 if 'Your phone is not rooted' in texts():
     tap('Ok')
-tap('Settings')
-time.sleep(2)
 
+
+def open_settings():
+    for _ in range(6):
+        t = texts()
+        if 'Check for updates' in t or 'Privacy policy' in t:
+            return True
+        if not tap('Settings'):
+            # the bottom navigation labels are not always clickable targets: tap the item itself
+            adb(f'shell input tap {int(W * 0.875)} {int(H * 0.885)}')
+        time.sleep(2.5)
+    return 'Check for updates' in texts() or 'Privacy policy' in texts()
+
+
+check('Settings opens from the bottom bar', open_settings())
 found = False
 for _ in range(14):
     t = texts()

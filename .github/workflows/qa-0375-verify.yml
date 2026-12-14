@@ -19,7 +19,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           mkdir -p out
-          gh release download v0.3.75 -n Routify.apk -D out
+          gh release download v0.3.75 -p Routify.apk -D out
           cp out/Routify.apk /tmp/test.apk
           sha256sum /tmp/test.apk
       - name: Enable KVM
@@ -57,7 +57,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           mkdir -p out
-          gh release download v0.3.75 -n Routify.apk -D out
+          gh release download v0.3.75 -p Routify.apk -D out
           cp out/Routify.apk /tmp/test.apk
           sha256sum /tmp/test.apk
       - name: Enable KVM

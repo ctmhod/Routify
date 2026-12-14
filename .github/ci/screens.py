@@ -227,6 +227,20 @@ for i in range(1, 6):
     shot(f'1{i}-settings-scroll')
 scroll(8, up=True)
 
+# About: the privacy dialog, before the sheet walk (which can leave the page in another state)
+for _ in range(12):
+    if tap('Privacy policy'):
+        time.sleep(2)
+        shot('53-privacy-policy')
+        adb(f'shell input swipe {W // 2} {int(H * 0.7)} {W // 2} {int(H * 0.35)} 400'); time.sleep(1.5)
+        shot('54-privacy-policy-bottom')
+        back()
+        break
+    scroll()
+else:
+    log('MISSING privacy row')
+scroll(8, up=True)
+
 # Settings sheets and dialogs, opened by their row titles
 for label, name in (('Mode', '20-sheet-mode'),
                     ('What Connect covers', '21-sheet-coverage'),

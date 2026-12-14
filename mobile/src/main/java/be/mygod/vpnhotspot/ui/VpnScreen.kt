@@ -1,7 +1,9 @@
 package be.mygod.vpnhotspot.ui
 
+import android.Manifest
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.pm.PackageManager
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -16,6 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -151,6 +154,12 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
     }
     var editing by remember { mutableStateOf<Int?>(null) }
     var pendingDelete by remember { mutableStateOf<Int?>(null) }
+    var scanning by remember { mutableStateOf(false) }
+    var sharing by remember { mutableStateOf<Int?>(null) }
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) scanning = true
+        else SmartSnackbar.make("Camera permission is needed to scan a code.").show()
+    }
     pendingDelete?.let { index ->
         val target = servers.getOrNull(index)
         AlertDialog(
@@ -189,6 +198,24 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
         })
     } }
 
+    if (scanning) ScanServerScreen(
+        onBack = { scanning = false },
+        onCode = { code ->
+            scanning = false
+            val found = code.lines().map { it.trim() }.filter { it.isNotEmpty() }
+                .filter { XrayServer.parse(it) != null }
+            if (found.isEmpty()) {
+                text = code
+                error = "No valid vless:// or vmess:// link found"
+            } else {
+                links = (links + found).distinct()
+                XrayController.saveLinks(links)
+            }
+        },
+    )
+    sharing?.let { index ->
+        servers.getOrNull(index)?.let { server -> ShareServerScreen(server, onBack = { sharing = null }) }
+    }
     var showLog by remember { mutableStateOf(false) }
     if (showLog) AlertDialog(
         onDismissRequest = { showLog = false },
@@ -272,6 +299,29 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
                                 tint = MaterialTheme.colorScheme.error,
                             )
                         }
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(onClick = {
+                        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                            PackageManager.PERMISSION_GRANTED) scanning = true
+                        else cameraPermission.launch(Manifest.permission.CAMERA)
+                    }) {
+                        Icon(painterResource(R.drawable.ic_qr_code_2), contentDescription = null,
+                            modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Scan QR code")
+                    }
+                    // Only with a server: there is nothing to share before that.
+                    if (servers.getOrNull(selected) != null) TextButton(onClick = { sharing = selected }) {
+                        Icon(painterResource(R.drawable.ic_share), contentDescription = null,
+                            modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Share this server")
                     }
                 }
                 Text("Add server", style = MaterialTheme.typography.bodySmall,

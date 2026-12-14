@@ -257,6 +257,9 @@ if scroll_to('Check updates'):
     shot('29-update-dialog')
     back()
 scroll(8, up=True)
+if scroll_to('Privacy policy'):
+    shot('53-privacy-policy')
+    back()
 if scroll_to('Error log'):
     shot('30-error-log')
     back()
@@ -286,6 +289,9 @@ launch()
 dismiss_card()
 nav(2)
 shot('31-vpn-servers-long')
+if tap('Share this server'):
+    shot('35-share-server')
+    back()
 if tap('Edit this server'):
     shot('32-server-editor')
     scroll(3)

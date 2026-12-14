@@ -53,6 +53,8 @@ object AppUpdater {
     private const val DOWNLOAD_PREFIX = "https://github.com/ctmhod/Routify/releases/download/"
     /** Only for emulator tests: a file in the app's private folder (nobody else can write it) that replaces the GitHub answer. */
     private const val TEST_FEED = "update-test-feed.json"
+    /** The one asset name every release carries from 0.3.75 on. */
+    const val FIXED_APK_NAME = "Routify.apk"
 
     class Release(val tag: String, val apkName: String, val apkUrl: String, val size: Long, val throttleMs: Long = 0)
 
@@ -83,6 +85,8 @@ object AppUpdater {
      */
     fun pickAsset(assets: List<JSONObject>): JSONObject? {
         val apks = assets.filter { it.optString("name").endsWith(".apk") }
+        // One fixed name from now on; the older versioned names are still accepted so an installed older build can update.
+        apks.firstOrNull { it.optString("name") == FIXED_APK_NAME }?.let { return it }
         for (abi in Build.SUPPORTED_ABIS) {
             apks.firstOrNull { it.optString("name").endsWith("-$abi.apk") }?.let { return it }
         }
@@ -399,7 +403,7 @@ fun UpdateRow() {
 
     PreferenceRow(
         icon = R.drawable.ic_system_update,
-        title = "Check updates",
+        title = "Check for updates",
         summary = "Look for a newer version and install it",
         onClick = { UpdateController.show(context) },
     )

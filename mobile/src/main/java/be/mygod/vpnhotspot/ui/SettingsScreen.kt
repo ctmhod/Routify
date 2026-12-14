@@ -323,6 +323,7 @@ if (Build.VERSION.SDK_INT >= 30) row(R.string.settings_service_temp_hotspot_use_
         }
         item(key = "sec_about") {
             PreferenceGroup(title = "About") {
+                // Same rows, order and wording as his other apps.
                 row("routify_update") { UpdateRow() }
                 row("dev_source") {
                     PreferenceRow(
@@ -335,7 +336,7 @@ if (Build.VERSION.SDK_INT >= 30) row(R.string.settings_service_temp_hotspot_use_
                 row("dev_issues") {
                     PreferenceRow(
                         icon = R.drawable.ic_pull_request,
-                        title = "Report issue",
+                        title = "Report an issue",
                         summary = "github.com/ctmhod/Routify/issues",
                         onClick = { if (!inspectionMode) context.launchUrl("https://github.com/ctmhod/Routify/issues") },
                     )
@@ -348,12 +349,69 @@ if (Build.VERSION.SDK_INT >= 30) row(R.string.settings_service_temp_hotspot_use_
                         onClick = { if (!inspectionMode) context.launchUrl("https://t.me/ctmhod") },
                     )
                 }
+                row("dev_share") {
+                    PreferenceRow(
+                        icon = R.drawable.ic_share,
+                        title = "Share the app",
+                        summary = "Send the download link",
+                        onClick = { if (!inspectionMode) shareApp(context) },
+                    )
+                }
+                row("dev_privacy") {
+                    var open by rememberSaveable { mutableStateOf(false) }
+                    PreferenceRow(
+                        icon = R.drawable.ic_privacy,
+                        title = "Privacy policy",
+                        summary = "What Routify does with your data",
+                        onClick = { open = true },
+                    )
+                    if (open) PrivacyPolicyDialog { open = false }
+                }
                 if (!inspectionMode && developerOptionsOn(context)) {
                     row("dev_error_log") { ErrorLogRow() }
                 }
             }
         }
     }
+}
+
+/** The download page, never the repository: this is what someone receiving the link should open. */
+private const val DOWNLOAD_PAGE = "https://ctmhod.github.io/Routify/"
+
+private fun shareApp(context: Context) {
+    try {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT,
+                "Routify: turn one phone into a router and share its internet with every device. " + DOWNLOAD_PAGE)
+        }
+        context.startActivity(Intent.createChooser(send, "Share the app"))
+    } catch (_: Exception) { }
+}
+
+/** What Routify actually does with data, in plain words. */
+@Composable
+private fun PrivacyPolicyDialog(onDismiss: () -> Unit) {
+    val scroll = rememberScrollState()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Privacy policy") },
+        text = {
+            Column(Modifier.verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (line in listOf(
+                    "Routify collects nothing about you. There is no account, no analytics and no advertising.",
+                    "Your saved servers, the per-device limits and your settings stay on this phone, in Routify's " +
+                        "own storage, and are deleted when you uninstall it.",
+                    "The traffic of the devices you share with goes through the VPN server or the proxy you chose, " +
+                        "and nowhere else.",
+                    "The network is used for the VPN connection, for a tunnel check through the tunnel itself, and " +
+                        "for checking GitHub for a newer version.",
+                    "Nothing is sent to the developer.",
+                )) Text(line, style = MaterialTheme.typography.bodyMedium)
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
 }
 
 @Composable

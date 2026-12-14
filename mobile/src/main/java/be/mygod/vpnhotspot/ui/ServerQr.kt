@@ -19,7 +19,7 @@ import android.media.ImageReader
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
-import android.view.Surface
+import android.view.Surface as ASurface
 import android.view.TextureView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -303,13 +303,13 @@ private class QrCameraHolder(
             val pick = sizes.filter { it.width <= 1280 && it.height <= 960 }.maxByOrNull { it.width * it.height }
                 ?: android.util.Size(640, 480)
             surfaceTexture.setDefaultBufferSize(pick.width, pick.height)
-            val preview = Surface(surfaceTexture)
+            val preview = ASurface(surfaceTexture)
             val r = ImageReader.newInstance(pick.width, pick.height, ImageFormat.YUV_420_888, 2)
             val sensor = chars.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
-            val degrees = when (context.display?.rotation ?: Surface.ROTATION_0) {
-                Surface.ROTATION_90 -> 90
-                Surface.ROTATION_180 -> 180
-                Surface.ROTATION_270 -> 270
+            val degrees = when (context.display?.rotation ?: ASurface.ROTATION_0) {
+                ASurface.ROTATION_90 -> 90
+                ASurface.ROTATION_180 -> 180
+                ASurface.ROTATION_270 -> 270
                 else -> 0
             }
             val turn = (sensor - degrees + 360) % 360

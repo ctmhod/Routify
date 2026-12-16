@@ -228,7 +228,7 @@ android {
         minSdk = 29
         targetSdk = 37
         versionCode = 37500
-        versionName = "0.3.75"
+        versionName = "1.0.0"
         // One APK for every device: no ABI splits. It carries the native code for exactly
         // three CPU types (no 32-bit x86).
         ndk {

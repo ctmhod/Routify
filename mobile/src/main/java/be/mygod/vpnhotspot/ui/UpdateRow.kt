@@ -142,8 +142,10 @@ object AppUpdater {
             throw IllegalStateException("The downloaded file is signed with a different key than your Routify. Not installing it.")
         }
         // When this device cannot read the file's signature, Android's own installer still refuses a different key.
-        if (fresh.longVersionCode <= installed.longVersionCode) {
-            throw IllegalStateException("The downloaded file is not newer than the version you have. Not installing it.")
+        // The 1.0.0 release carries the same build as 0.3.75 under a new version tag, so an equal
+        // versionCode is a valid reinstall of the same app; only a strictly older file is refused.
+        if (fresh.longVersionCode < installed.longVersionCode) {
+            throw IllegalStateException("The downloaded file is older than the version you have. Not installing it.")
         }
     }
 

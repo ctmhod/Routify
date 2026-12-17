@@ -36,6 +36,7 @@ On by default, and it needs root. The devices that are using the internet split 
 - **Settings > What Connect covers**: **This device only** (like a normal VPN app, nothing is shared and the proxy listens on this device only), **Other devices only** (default), or **This device and other devices**. Android asks for VPN permission the first time. Routify itself is left out of the VPN so there is no loop.
 - **Settings > Auto start services**: off by default. When Routify is opened again after it was closed, killed or crashed (or after a restart or update), it switches back on what was on before. Android may ask for the "Modify system settings" permission for the hotspot.
 - **Keep the connection healthy**: while connected, Routify checks the tunnel regularly and reconnects by itself if it breaks.
+- **Multiplexing** (on by default): every app connection travels inside one warm connection to the server instead of opening its own. Without it, a download that uses the whole link leaves no room for the handshake a new connection needs, so pages stop opening until the download ends. A server that does not multiplex is detected when connecting, and gets one connection per app for that session only.
 - While the VPN is on, a notification keeps Routify running in the background.
 
 ### Untrusted server certificate

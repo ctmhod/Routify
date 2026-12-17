@@ -188,7 +188,35 @@ root()
 check('proxy mode: xray core process running', xray_running())
 check('proxy mode: HTTP proxy port 8080 listening', listening(8080))
 check('proxy mode: SOCKS port 1080 listening', listening(1080))
+# The engine must multiplex: one warm connection to the server instead of one connection per app connection.
+try:
+    cfg = adb('shell cat /data/data/app.routify/app_xray/config.json')
+except Exception:
+    cfg = ''
 unroot()
+mux = re.search(r'"mux"\s*:\s*\{[^}]*\}', cfg)
+check('proxy config turns multiplexing on', bool(mux) and '"enabled":true' in mux.group(0).replace(' ', ''), mux.group(0) if mux else cfg[:300])
+
+# One download must not stop everything else. The runner's link to the test server is shaped to 3 Mbit/s,
+# so the download fills it, and a page is opened through the same tunnel while it runs.
+ORIGIN = 'http://127.0.0.1:8000'
+adb('forward tcp:18080 tcp:8080')
+def page(label, timeout=12):
+    r = sh(f'curl -s -o /dev/null -x http://127.0.0.1:18080 --max-time {timeout} '
+           f'-w "%{{time_total}}s %{{http_code}}" {ORIGIN}/small.txt', timeout + 15)
+    log(f'{label}: {r.strip()}')
+    return r.strip()
+idle = page('page through the tunnel, link idle')
+check('a page opens through the tunnel', idle.endswith('200'), idle)
+dl = subprocess.Popen(f'curl -s -o /dev/null -x http://127.0.0.1:18080 --max-time 90 {ORIGIN}/big.bin',
+                      shell=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+time.sleep(3)
+during = [page(f'page while the download runs #{i+1}') for i in range(3)]
+served = [p for p in during if p.endswith('200')]
+check('pages still open while a download is running', len(served) >= 2, ' | '.join(during))
+rc = dl.wait(timeout=120)
+check('the download finished through the tunnel', rc == 0, f'curl exit {rc}')
+adb('forward --remove tcp:18080')
 tap('Disconnect'); time.sleep(3)
 # device VPN mode: loads hev-socks5-tunnel through JNI
 seed(True, LINK)

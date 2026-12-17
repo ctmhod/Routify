@@ -28,7 +28,7 @@ data class XrayServer(
     val insecure: Boolean = false, // allowInsecure=1 in the link (Routify pins the server certificate instead)
     val pin: String = "",          // pcs= in the link: SHA-256 of the server certificate
     val hostName: String = "",     // the server's own DNS name (kept when [host] is replaced by its IP)
-    val mux: Boolean = false,      // multiplexing (mux=1 in the link)
+    val mux: Boolean = true,       // multiplexing: on unless the link says mux=0 (see outbound())
 ) {
     /** Only xtls-rprx-vision is a real flow, and only over plain TCP. Links that say flow=none must not send it to Xray. */
     private fun flowOk() = flow.startsWith("xtls-rprx-vision") && network == "tcp"
@@ -44,11 +44,19 @@ data class XrayServer(
         if (flow.isNotEmpty()) append(" flow=$flow(${if (flowOk()) "sent" else "not sent"})")
         if (insecure) append(" allowInsecure=1")
         if (pin.isNotEmpty()) append(" pin=link")
-        if (mux) append(" mux")
+        if (mux) append(" mux") else append(" no-mux")
     }
 
-    /** Outbound object for Xray's JSON config. */
-    fun outbound(mark: Boolean = true): JSONObject {
+    /**
+     * Outbound object for Xray's JSON config.
+     *
+     * Multiplexing is on by default. Without it every app connection opens its own TCP+TLS+WebSocket connection to
+     * the server, so a page opened while a download is running has to finish a full handshake (three or four round
+     * trips plus the server's own dial) on a link that has no room left, and it times out: that is why one download
+     * used to stop every other connection. With multiplexing, new connections are streams inside one warm connection
+     * to the server, so they start at once, and the server sees a handful of connections instead of one per app.
+     */
+    fun outbound(mark: Boolean = true, muxEnabled: Boolean = mux): JSONObject {
         val stream = JSONObject().put("network", network).put("security", security)
         val tlsName = sni.ifEmpty { wsHost.ifEmpty { host } }
         when (security) {
@@ -89,7 +97,9 @@ data class XrayServer(
                 .put("id", id).put("alterId", alterId).put("security", vmessCipher)))))
         return JSONObject().put("tag", "proxy").put("protocol", protocol)
             .put("settings", settings).put("streamSettings", stream).apply {
-                if (mux && !flowOk()) put("mux", JSONObject().put("enabled", true).put("concurrency", 8))
+                // xtls-rprx-vision carries its own framing and cannot be multiplexed.
+                if (muxEnabled && !flowOk()) put("mux", JSONObject().put("enabled", true).put("concurrency", 8)
+                    .put("xudpConcurrency", 8))
             }
     }
 
@@ -148,7 +158,7 @@ data class XrayServer(
                 flow = q["flow"] ?: "", alpn = q["alpn"] ?: "", fingerprint = q["fp"] ?: "",
                 publicKey = q["pbk"] ?: "", shortId = q["sid"] ?: "",
                 insecure = (q["allowInsecure"] ?: q["insecure"]) in listOf("1", "true"),
-                pin = q["pcs"] ?: "", mux = q["mux"] in listOf("1", "true"))
+                pin = q["pcs"] ?: "", mux = (q["mux"] ?: "1") !in listOf("0", "false", "no"))
         }
 
         private fun parseVmess(t: String): XrayServer? {
@@ -163,7 +173,7 @@ data class XrayServer(
                 sni = j.optString("sni"), wsHost = j.optString("host"), path = j.optString("path"),
                 alpn = j.optString("alpn"), fingerprint = j.optString("fp"),
                 alterId = j.optString("aid").toIntOrNull() ?: 0,
-                vmessCipher = j.optString("scy").ifEmpty { "auto" }, mux = j.optString("mux") in listOf("1", "true"))
+                vmessCipher = j.optString("scy").ifEmpty { "auto" }, mux = j.optString("mux", "1") !in listOf("0", "false"))
         }
     }
 }

@@ -131,6 +131,13 @@ object XrayController {
     fun networkIsUp() = networkUp()
 
     @Volatile private var lastServer: XrayServer? = null
+
+    /**
+     * Whether this session multiplexes. It starts as the server's own choice (on unless the link says mux=0) and is
+     * turned off for the session only when the server fails a test with multiplexing on, so a server that does not
+     * support it still connects. It is never written back to the saved server.
+     */
+    @Volatile private var muxForSession = true
     private var wifiLock: android.net.wifi.WifiManager.WifiLock? = null
     private var cpuLock: android.os.PowerManager.WakeLock? = null
 
@@ -503,7 +510,7 @@ object XrayController {
         return JSONObject()
             .put("log", JSONObject().put("loglevel", logLevel))
             .put("inbounds", inbounds)
-            .put("outbounds", JSONArray().put(server.outbound(mark = !proxy && !phone)))
+            .put("outbounds", JSONArray().put(server.outbound(mark = !proxy && !phone, muxEnabled = muxForSession && server.mux)))
             .toString()
     }
 
@@ -688,6 +695,17 @@ object XrayController {
                 _message.value = if (deviceOnly) "Starting (this device only)" else "Proxy on (HTTP $HTTP_PORT, SOCKS $SOCKS_PORT)"
                 try { XrayService.start() } catch (e: Throwable) { appendLog("Background notification: ${e.javaClass.simpleName}") }
                 startWatcher()
+                if (muxForSession) {
+                    // A server that does not multiplex looks connected and passes nothing, so one small request through
+                    // the tunnel settles it. If it fails, this session uses one connection per app instead; nothing is
+                    // saved, so the server's own setting stays exactly as it is.
+                    val bad = withContext(Dispatchers.IO) { PhoneVpn.serverCheck(SOCKS_PORT) }
+                    if (bad.isNotEmpty()) {
+                        appendLog("Multiplexing: the server did not pass a test with it on ($bad). Using one connection per app for this session.")
+                        muxForSession = false
+                        restartProxyEngine(resolved)
+                    }
+                }
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -696,6 +714,29 @@ object XrayController {
         }
     }
 
+
+    /** Starts the proxy engine again with the current session settings; used when a server rejects multiplexing. */
+    private suspend fun restartProxyEngine(server: XrayServer) {
+        try {
+            withContext(Dispatchers.IO) {
+                val lib = prepareBinary() ?: return@withContext
+                stopProxyProcess()
+                File(dir, "config.json").writeText(config(server, proxy = true))
+                val pb = ProcessBuilder("/system/bin/sh", "-c",
+                    "echo \$\$ > ${quote(File(dir, "proxy.pid").absolutePath)}; exec ${quote(lib)} run -c ${quote(File(dir, "config.json").absolutePath)}")
+                    .directory(dir).redirectErrorStream(true).redirectOutput(File(dir, "xray.log"))
+                pb.environment()["XRAY_LOCATION_ASSET"] = dir.absolutePath
+                proxyProc = pb.start()
+                Thread.sleep(1200)
+            }
+            try { XrayService.start() } catch (_: Throwable) { }
+            val again = withContext(Dispatchers.IO) { PhoneVpn.serverCheck(SOCKS_PORT) }
+            appendLog(if (again.isEmpty()) "Multiplexing off: the server passes traffic again"
+                else "Still failing without multiplexing: $again")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Throwable) { appendLog("Restart without multiplexing failed (${e.javaClass.simpleName})") }
+    }
 
     /** Turns the last Xray errors into one short, plain sentence, or null when the log looks fine. */
     fun diagnose(log: String): String? {
@@ -892,6 +933,7 @@ object XrayController {
 
     /** [ifaces] are the active hotspot interfaces whose clients get proxied. */
     suspend fun start(server: XrayServer, ifaces: Collection<String>) {
+        muxForSession = server.mux
         try {
             // A wedged root shell (or an iptables lock that never frees) must not leave the page on "Starting..."
             // forever with the button disabled, so the whole start is bounded and a timeout cleans up.
@@ -1017,7 +1059,13 @@ object XrayController {
         RootManager.use { it.execute(RunShell(script)) }
         waitReason = ""
         if (File(dir, "state").readText().trim() == "waiting") {
-            val bad = if (blockOnFail) "" else withContext(Dispatchers.IO) { checkServer() }
+            val bad = if (blockOnFail && !muxForSession) "" else withContext(Dispatchers.IO) { checkServer() }
+            if (bad.isNotEmpty() && muxForSession) {
+                appendLog("Multiplexing: the server did not pass a test with it on ($bad). Using one connection per app for this session.")
+                muxForSession = false
+                startInner(server, ifaces)
+                return
+            }
             if (bad.isEmpty()) applyRules(true)
             else {
                 waitReason = bad

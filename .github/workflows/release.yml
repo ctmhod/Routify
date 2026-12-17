@@ -110,7 +110,7 @@ jobs:
           python3 /tmp/sign.py
           grep -n 'routify' mobile/build.gradle.kts | head
       - name: Unit tests for fair sharing and the tunnel health gate
-        run: ./gradlew testDebugUnitTest --tests "be.mygod.vpnhotspot.limits.*" --tests "be.mygod.vpnhotspot.xray.HealthGateTest" --no-daemon --stacktrace
+        run: ./gradlew testDebugUnitTest --tests "be.mygod.vpnhotspot.limits.*" --tests "be.mygod.vpnhotspot.xray.*" --no-daemon --stacktrace
 
       - name: Build release APK (one APK, three CPU sets)
         env:
@@ -247,19 +247,29 @@ jobs:
         with:
           name: apk
           path: out
-      - name: Replace the APK of the v1.0.0 release
+      - name: Publish this version as a new numbered release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           set -e
-          # The repository keeps exactly one release, v1.0.0. This job replaces its APK in place
-          # instead of creating a second release, and checks that it did.
-          test "$(gh release list --limit 100 --json tagName --jq 'length')" = "1"
-          gh release upload v1.0.0 out/Routify.apk --clobber
-          test "$(gh release view v1.0.0 --json assets --jq '.assets|length')" = "1"
-          test "$(gh release list --limit 100 --json tagName --jq 'length')" = "1"
-          gh release view v1.0.0 --json assets --jq '.assets[] | [.name, .size] | @tsv'
+          V=$(grep -oP 'versionName = "\K[^"]+' mobile/build.gradle.kts)
+          TAG="v$V"
+          echo "version $V, tag $TAG"
+          # A fix always gets a new number: an existing release is never overwritten.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::release $TAG already exists; raise versionName in mobile/build.gradle.kts"
+            exit 1
+          fi
+          cat > notes.md <<'MD'
+          Multiplexing is on by default, so a download no longer stops every other connection. Without it, every app connection opened its own TCP+TLS+WebSocket connection to the server; while a download used the whole link, each new connection had to finish a full handshake that could not complete, so pages did not open. Now new connections are streams inside one warm connection to the server. A server that does not multiplex is detected on connect and gets one connection per app for that session only.
+          MD
+          gh release create "$TAG" out/Routify.apk --title "Routify $V" --notes-file notes.md
+          gh release view "$TAG" --json tagName,assets --jq '{tag: .tagName, assets: [.assets[] | [.name, .size]]}'
+          # The stable link must serve the new APK.
+          code=$(curl -s -o /dev/null -w '%{http_code}' -L -r 0-0 "https://github.com/$GH_REPO/releases/latest/download/Routify.apk")
+          echo "latest/download/Routify.apk answered $code"
+          test "$code" = "206" -o "$code" = "200"
 
   shots:
     needs: build

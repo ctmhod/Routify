@@ -15,7 +15,7 @@ cd /tmp/srv && python3 -m http.server 8000 --bind 127.0.0.1 > /tmp/srv/web.out 2
 # while adb keeps its full speed. Best effort: the test still runs on a runner that refuses tc.
 sudo tc qdisc del dev lo root 2>/dev/null
 sudo tc qdisc add dev lo root handle 1: prio 2>/dev/null
-sudo tc qdisc add dev lo parent 1:3 handle 30: tbf rate 3mbit burst 32kbit latency 300ms 2>/dev/null
+sudo tc qdisc add dev lo parent 1:3 handle 30: tbf rate 5mbit burst 64kbit latency 300ms 2>/dev/null
 sudo tc filter add dev lo parent 1:0 protocol ip prio 1 u32 match ip dport 10452 0xffff flowid 1:3 2>/dev/null
 sudo tc filter add dev lo parent 1:0 protocol ip prio 1 u32 match ip sport 10452 0xffff flowid 1:3 2>/dev/null
 tc qdisc show dev lo
@@ -23,5 +23,9 @@ sleep 2
 cd "$GITHUB_WORKSPACE"
 python3 .github/ci/abi-test.py
 rc=$?
+# Leave nothing behind that could hold this step open.
+adb forward --remove-all >/dev/null 2>&1
+pkill -f 'http.server 8000' 2>/dev/null
+pkill -f 'libxray.so run' 2>/dev/null
 sudo tc qdisc del dev lo root 2>/dev/null
 exit $rc

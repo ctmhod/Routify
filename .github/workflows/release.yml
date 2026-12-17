@@ -191,6 +191,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: x86_64 emulator, Android 11 (the real single APK)
+        timeout-minutes: 25
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 30
@@ -200,6 +201,7 @@ jobs:
           disable-animations: true
           script: PFX=x86_64-api30 EXPECT_ABI=x86_64 bash .github/ci/run-abi-test.sh
       - name: x86_64 emulator, Android 10 (the real single APK)
+        timeout-minutes: 25
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 29
@@ -210,6 +212,7 @@ jobs:
           script: PFX=x86_64-api29 EXPECT_ABI=x86_64 bash .github/ci/run-abi-test.sh
       - name: arm64 code through the emulator's ARM translation (arm64-only copy of the APK)
         continue-on-error: true
+        timeout-minutes: 25
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 30
@@ -220,6 +223,7 @@ jobs:
           script: PFX=arm64-translated APK=/tmp/only-arm64-v8a.apk EXPECT_ABI=arm64-v8a bash .github/ci/run-abi-test.sh
       - name: armeabi-v7a code through the emulator's ARM translation (v7a-only copy of the APK)
         continue-on-error: true
+        timeout-minutes: 25
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 30
@@ -287,6 +291,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Every screen, phone and tablet
+        timeout-minutes: 25
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 30

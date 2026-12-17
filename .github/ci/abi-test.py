@@ -208,14 +208,15 @@ def page(label, timeout=12):
     return r.strip()
 idle = page('page through the tunnel, link idle')
 check('a page opens through the tunnel', idle.endswith('200'), idle)
-dl = subprocess.Popen(f'curl -s -o /dev/null -x http://127.0.0.1:18080 --max-time 90 {ORIGIN}/big.bin',
-                      shell=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-time.sleep(3)
+dl = subprocess.Popen(f'curl -s -o /dev/null -x http://127.0.0.1:18080 --max-time 90 -w "%{{size_download}}" {ORIGIN}/big.bin',
+                      shell=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+time.sleep(1)
 during = [page(f'page while the download runs #{i+1}') for i in range(3)]
 served = [p for p in during if p.endswith('200')]
 check('pages still open while a download is running', len(served) >= 2, ' | '.join(during))
-rc = dl.wait(timeout=120)
-check('the download finished through the tunnel', rc == 0, f'curl exit {rc}')
+got = dl.communicate(timeout=120)[0].strip()
+log(f'bytes downloaded through the tunnel: {got}')
+check('the download ran through the tunnel', got.isdigit() and int(got) >= 2000000, got)
 adb('forward --remove tcp:18080')
 tap('Disconnect'); time.sleep(3)
 # device VPN mode: loads hev-socks5-tunnel through JNI

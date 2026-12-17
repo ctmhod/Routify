@@ -208,7 +208,7 @@ def page(label, timeout=12):
     return r.strip()
 idle = page('page through the tunnel, link idle')
 check('a page opens through the tunnel', idle.endswith('200'), idle)
-dl = subprocess.Popen(f'curl -s -o /dev/null -x http://127.0.0.1:18080 --max-time 90 -w "%{{size_download}}" {ORIGIN}/big.bin',
+dl = subprocess.Popen(f'curl -s -o /dev/null -x http://127.0.0.1:18080 --max-time 90 --retry 2 -w "%{{size_download}}" {ORIGIN}/big.bin',
                       shell=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
 time.sleep(1)
 during = [page(f'page while the download runs #{i+1}') for i in range(3)]

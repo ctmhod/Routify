@@ -1,4 +1,4 @@
-name: Release v0.3.70
+name: Release
 
 on:
   workflow_dispatch:
@@ -109,6 +109,9 @@ jobs:
           PY_EOF
           python3 /tmp/sign.py
           grep -n 'routify' mobile/build.gradle.kts | head
+      - name: Unit tests for fair sharing and the tunnel health gate
+        run: ./gradlew testDebugUnitTest --tests "be.mygod.vpnhotspot.limits.*" --tests "be.mygod.vpnhotspot.xray.HealthGateTest" --no-daemon --stacktrace
+
       - name: Build release APK (one APK, three CPU sets)
         env:
           ROUTIFY_KEYSTORE_PATH: ${{ runner.temp }}/routify-release.p12
@@ -121,10 +124,10 @@ jobs:
           ls -l mobile/build/outputs/apk/release/
           test "$(ls mobile/build/outputs/apk/release/*.apk | wc -l)" = "1"
           mkdir out
-          cp mobile/build/outputs/apk/release/*.apk out/Routify-v0.3.70.apk
-          f=out/Routify-v0.3.70.apk
+          cp mobile/build/outputs/apk/release/*.apk out/Routify.apk
+          f=out/Routify.apk
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
-          n=$(unzip -p "$f" 'classes*.dex' | grep -ac 'You are on the latest version')
+          n=$(unzip -p "$f" 'classes*.dex' | grep -ac 'Share the internet fairly between devices')
           echo "new setting string: $n"; test "$n" -ge 1
           $BT/apksigner verify --print-certs "$f" | grep -E "SHA-256|Verifies"
           $BT/aapt dump badging "$f" | grep -E "^package|sdkVersion|native-code"
@@ -168,11 +171,11 @@ jobs:
       - name: Prepare test APKs
         run: |
           set -e
-          cp out/Routify-v0.3.70.apk /tmp/test.apk
+          cp out/Routify.apk /tmp/test.apk
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
           keytool -genkeypair -keystore /tmp/t.jks -storepass testtest -keypass testtest -alias t -keyalg RSA -keysize 2048 -validity 30 -dname "CN=test" >/dev/null 2>&1
           for keep in arm64-v8a armeabi-v7a; do
-            cp out/Routify-v0.3.70.apk /tmp/only-$keep.unsigned.apk
+            cp out/Routify.apk /tmp/only-$keep.unsigned.apk
             for drop in arm64-v8a armeabi-v7a x86_64; do
               [ "$drop" = "$keep" ] || zip -q -d /tmp/only-$keep.unsigned.apk "lib/$drop/*"
             done
@@ -244,32 +247,51 @@ jobs:
         with:
           name: apk
           path: out
-      - name: Publish v0.3.70
+      - name: Replace the APK of the v1.0.0 release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           set -e
-          S=$(du -h out/Routify-v0.3.70.apk | cut -f1)
-          cat > notes.md <<NOTES
-          Routify v0.3.70
+          # The repository keeps exactly one release, v1.0.0. This job replaces its APK in place
+          # instead of creating a second release, and checks that it did.
+          test "$(gh release list --limit 100 --json tagName --jq 'length')" = "1"
+          gh release upload v1.0.0 out/Routify.apk --clobber
+          test "$(gh release view v1.0.0 --json assets --jq '.assets|length')" = "1"
+          test "$(gh release list --limit 100 --json tagName --jq 'length')" = "1"
+          gh release view v1.0.0 --json assets --jq '.assets[] | [.name, .size] | @tsv'
 
-          One APK for every device: Routify-v0.3.70.apk (44M). It works on 64-bit ARM phones, older 32-bit ARM phones and 64-bit x86 devices and emulators. Android picks the right native code by itself.
+  shots:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: apk
+          path: out
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Every screen, phone and tablet
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          profile: pixel_5
+          disable-animations: true
+          script: PFX=screens APK=out/Routify.apk python3 .github/ci/screens.py
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screens
+          path: |
+            shots-screens
+            report-screens.txt
+          retention-days: 7
 
-          New in this version:
-          - The Repeater row no longer jumps about when you switch it on. The row now always shows one line of text under the title: "Off" while it is off, "Starting the group..." while the group is being created, and the group details once it is up. Because that line is always there, the row keeps exactly the same height, so nothing on the screen moves: the switch stays where it is, the arrow stays where it is, and the card around it stays still. Before, pressing the toggle pushed the switch sideways and made a line of text appear and disappear, which re-laid out the whole list and looked like the card was shaking.
-          - There is no moving circle on the Repeater row any more. The moving circle stays only on the VPN page.
-          - If Android really fails once, the line says "Starting the group... Trying again (try N of 8)." so a real failure is not silent.
-          - Needs Android 10 or newer.
-          - If Android says "App not installed", uninstall the older Routify first (for all users), then install this file.
-
-          Known limits (honest):
-          - Tested on Android 10 and 11 x86_64 emulators: install, launch, every tab, proxy mode, device VPN, no crashes. The ARM libraries were checked as correct ARM binaries only; they have not run on a physical ARM phone from this build. Emulators have no Wi-Fi Direct, so the Repeater itself can only be confirmed on a real phone: the row was checked on the emulator in its off, starting and retrying states, picture by picture, and the group is created by the phone.
-          - The device VPN carries TCP, UDP and DNS. IPv6 and local network addresses are not sent through the VPN.
-          - Credits and third-party licenses are in the NOTICE file.
-          - Signed with the permanent Routify key. Later updates install over this one.
-          NOTES
-          sed -i 's/^ *//' notes.md
-          gh release create v0.3.70 out/Routify-v0.3.70.apk --target main --latest --title "Routify v0.3.70" --notes-file notes.md
-          test "$(gh release view v0.3.70 --json assets --jq '.assets|length')" = "1"
-          gh release view v0.3.70 --json assets --jq '.assets[] | [.name, .size] | @tsv'

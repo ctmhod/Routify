@@ -9,3 +9,6 @@
 .cxx/
 /.codex
 /.kotlin/
+
+# Python bytecode from the QA helpers
+__pycache__/

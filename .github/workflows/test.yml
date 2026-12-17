@@ -1,0 +1,48 @@
+name: Test
+
+# Builds a debug APK and checks that it installs, launches and stays up on an Android emulator.
+# The screenshot and the log are kept as an artifact. Run it from the Actions tab.
+on:
+  workflow_dispatch:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  launch:
+    name: Build and launch on an emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build the debug APK
+        run: ./gradlew :mobile:assembleDebug --stacktrace
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install, launch and photograph
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 29
+          target: default
+          arch: x86_64
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -memory 3072 -skin 1080x1920
+          disable-animations: true
+          script: bash ci/launch-check.sh routify
+      - name: Upload the screenshot and the log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: launch-check
+          path: shots
+          retention-days: 14

@@ -4,7 +4,15 @@
 
 Share your phone's connection as a hotspot and send the traffic of connected devices through a VLESS or VMess server (Trojan and Reality links are planned). Built for old rooted phones, but the proxy mode works without root.
 
-> Status: early. Every release is tested on Android emulators (Android 11 and 13, proxy mode and the launch screen) and is being tried on real devices. Root mode and the Wi-Fi Direct repeater cannot run on an emulator, so they have had less testing.
+> Status: 1.0. Releases are tested on Android emulators (Android 11 and 13, proxy mode and the launch screen) and on real phones and tablets. Root mode and the Wi-Fi Direct repeater cannot run on an emulator, so they have had less testing.
+
+## Screenshots
+
+| Tethering | Clients | VPN |
+| --- | --- | --- |
+| <img src="docs/screenshots/01-tethering.png" width="240" alt="Tethering tab: hotspot, repeater and tethering switches"> | <img src="docs/screenshots/02-clients.png" width="240" alt="Clients tab"> | <img src="docs/screenshots/03-vpn.png" width="240" alt="VPN tab: Connect, servers and the proxy addresses"> |
+| **Saved servers** | **Settings** | |
+| <img src="docs/screenshots/04-servers.png" width="240" alt="Saved servers with edit, delete and share"> | <img src="docs/screenshots/05-settings.png" width="240" alt="Settings"> | |
 
 ## What it does
 
@@ -41,7 +49,11 @@ By default Routify checks the server's TLS certificate. If you run your own serv
 
 ## Download
 
-Get the latest APK from the [releases page](../../releases): `Routify-vX.Y.Z.apk`. It is one file that works on every device (64-bit ARM, 32-bit ARM and 64-bit x86). Releases are signed with a permanent key, so later versions install over earlier ones.
+Get the latest APK from the [releases page](../../releases), or straight from [Routify.apk](https://github.com/ctmhod/Routify/releases/latest/download/Routify.apk). The file is always named `Routify.apk` and it works on every device (64-bit ARM, 32-bit ARM and 64-bit x86). Releases are signed with a permanent key, so later versions install over earlier ones.
+
+## Build
+
+Releases are built and published by GitHub Actions (`.github/workflows/release.yml`). `.github/workflows/test.yml` builds a debug APK and checks that the app launches on an Android emulator, with a screenshot as evidence.
 
 ## Credits and license
 

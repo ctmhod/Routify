@@ -111,7 +111,7 @@ data class XrayServer(
                 .put("id", id).put("aid", alterId.toString()).put("scy", vmessCipher).put("net", network)
                 .put("host", wsHost).put("path", path).put("tls", if (security == "tls") "tls" else "")
                 .put("sni", sni).put("alpn", alpn).put("fp", fingerprint)
-            if (mux) j.put("mux", "1")
+            j.put("mux", if (mux) "1" else "0")
             return "vmess://" + Base64.encodeToString(j.toString().toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
         }
         val q = linkedMapOf("type" to network, "security" to security)
@@ -125,7 +125,7 @@ data class XrayServer(
         if (shortId.isNotEmpty()) q["sid"] = shortId
         if (insecure) q["allowInsecure"] = "1"
         if (pin.isNotEmpty()) q["pcs"] = pin
-        if (mux) q["mux"] = "1"
+        q["mux"] = if (mux) "1" else "0"
         val h = if (':' in host && !host.startsWith("[")) "[$host]" else host
         return "vless://${enc(id).replace("%40", "@")}@$h:$port?" + q.entries.joinToString("&") { "${it.key}=${enc(it.value)}" } + "#" + enc(name)
     }

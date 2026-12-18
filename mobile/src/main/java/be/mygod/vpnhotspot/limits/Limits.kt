@@ -447,12 +447,15 @@ object LimitsEnforcer {
      * class behind.
      */
     internal fun buildShaping(plans: List<Plan>, upstream: String? = null,
-                                known: Collection<String> = emptyList()): String = buildString {
+                                known: Collection<String> = emptyList(),
+                                blockIpv6: Boolean = false): String = buildString {
         val shaped = plans.filter { !it.drop && (it.down > 0 || it.up > 0) }
         val receiving = shaped.filter { it.down > 0 }.groupBy { it.dev }
         val sending = shaped.filter { it.up > 0 }
         val marks = uploadMarks(plans)
         for (dev in (plans.map { it.dev } + listOfNotNull(upstream) + known).distinct().sorted()) append(tcClear(dev))
+        append(ip6Clear())
+        if (blockIpv6) append(ip6Block(plans.map { it.dev }.distinct()))
         if (shaped.isEmpty()) return@buildString
         for ((dev, clients) in receiving) {
             append(tcRoot(dev, TC_DOWN))
@@ -476,7 +479,8 @@ object LimitsEnforcer {
     }
 
     internal fun buildRebuild(plans: List<Plan>, upstream: String? = null,
-                                known: Collection<String> = emptyList()): String = buildString {
+                                known: Collection<String> = emptyList(),
+                                blockIpv6: Boolean = false): String = buildString {
         append(CLEAN_SCRIPT)
         for (c in CHAINS) append("$IPT -N $c 2>/dev/null; $IPT -F $c\n")
         append("$IPT -I PREROUTING 1 -j routify_acct_in\n")
@@ -489,7 +493,7 @@ object LimitsEnforcer {
             append("$IPT -A routify_acct_out -d ${p.ip} -j RETURN\n")
             append(limitRules(p, marks[p.mac]))
         }
-        append(buildShaping(plans, upstream, known))
+        append(buildShaping(plans, upstream, known, blockIpv6))
     }
 
     /**
@@ -497,18 +501,46 @@ object LimitsEnforcer {
      * and the counting chains are left alone (rebuilding them would drop what was counted since the last read).
      */
     internal fun buildLimitUpdate(plans: List<Plan>, upstream: String? = null,
-                                    known: Collection<String> = emptyList()): String = buildString {
+                                    known: Collection<String> = emptyList(),
+                                    blockIpv6: Boolean = false): String = buildString {
         append("$IPT -F routify_lim_in 2>/dev/null\n")
         append("$IPT -F routify_lim_out 2>/dev/null\n")
         val marks = uploadMarks(plans)
         for (p in plans) append(limitRules(p, marks[p.mac]))
-        append(buildShaping(plans, upstream, known))
+        append(buildShaping(plans, upstream, known, blockIpv6))
     }
 
-    /** Everything Routify installed, taken away: the chains, and the shaper on the interfaces it was using. */
+    /** Everything Routify installed, taken away: the chains, the shaper, and the IPv6 stop. */
     internal fun buildClean(devs: Collection<String>): String = buildString {
         append(CLEAN_SCRIPT)
         for (dev in devs) append(tcClear(dev))
+        append(ip6Clear())
+    }
+
+    private const val IP6 = "/system/bin/ip6tables -w -t filter"
+
+    /** Routify's own IPv6 chain, so its rules can be taken away without touching anyone else's. */
+    private const val IP6_CHAIN = "routify6"
+
+    private fun ip6Clear(): String = buildString {
+        append("while $IP6 -D FORWARD -j $IP6_CHAIN 2>/dev/null; do :; done\n")
+        append("$IP6 -F $IP6_CHAIN 2>/dev/null\n")
+        append("$IP6 -X $IP6_CHAIN 2>/dev/null\n")
+    }
+
+    /**
+     * The counters are IPv4 only, so a client's IPv6 would use data that no quota sees and no block stops. While a device
+     * has a limit or a quota, the clients' IPv6 is stopped on their own interfaces: what the IPv6 setting's Block does,
+     * but only while limits are in use.
+     */
+    private fun ip6Block(devs: Collection<String>): String = buildString {
+        append("$IP6 -N $IP6_CHAIN 2>/dev/null\n")
+        append("$IP6 -F $IP6_CHAIN 2>/dev/null\n")
+        append("$IP6 -C FORWARD -j $IP6_CHAIN 2>/dev/null || $IP6 -I FORWARD 1 -j $IP6_CHAIN\n")
+        for (dev in devs) {
+            append("$IP6 -A $IP6_CHAIN -i ${tcDev(dev)} -j DROP\n")
+            append("$IP6 -A $IP6_CHAIN -o ${tcDev(dev)} -j DROP\n")
+        }
     }
 
     private fun limitRules(p: Plan, mark: String?): String {
@@ -605,6 +637,8 @@ object LimitsEnforcer {
         val allMacs = (macs + wanted.values.map { it.first } + blockedMacs).toSortedSet()
         val plans = ArrayList<Plan>()
         val limitedMacs = HashMap<String, Triple<Long, Long, Boolean>>()
+        // Anything enforced at all means the clients' IPv6 has to stop: the counters are IPv4 only.
+        var enforcing = false
         for (mac in allMacs) {
             val eff = LimitsStore.effective(mac)
             var down = eff.down
@@ -625,6 +659,7 @@ object LimitsEnforcer {
                     }
                 }
             }
+            if (drop || down > 0 || up > 0 || eff.quota > 0) enforcing = true
             limitedMacs[mac] = Triple(down, up, drop)
         }
         // A device is only held to a speed when the user set one for it: with no limit anywhere, a device gets the whole
@@ -638,7 +673,7 @@ object LimitsEnforcer {
         // counted since the last read are not thrown away.
         val sig = plans.sortedBy { it.ip }.joinToString(";") { "${it.ip}|${it.mac}|${it.dev}|${it.drop}" }
         val capsSig = plans.sortedBy { it.ip }.joinToString(";") { "${it.ip}|${it.down}|${it.up}" } +
-                "|up:${upstreamDev.orEmpty()}"
+                "|up:${upstreamDev.orEmpty()}|v6:$enforcing"
         val devs = (plans.map { it.dev } + listOfNotNull(upstreamDev)).toSet()
         // A phone without tc cannot queue a speed; say so once instead of leaving the limit silently off.
         if (!warnedNoTc && !java.io.File("/system/bin/tc").exists()) {
@@ -657,13 +692,13 @@ object LimitsEnforcer {
             return
         }
         if (sig != installedSig || chainsMissing) {
-            RootManager.use { it.execute(RunShell(buildRebuild(plans, upstreamDev, installedDevs))) }
+            RootManager.use { it.execute(RunShell(buildRebuild(plans, upstreamDev, installedDevs, enforcing))) }
             installedSig = sig
             installedLimitsSig = capsSig
             installedIps = plans.associate { it.ip to it.mac }
             installedDevs = devs
         } else if (capsSig != installedLimitsSig) {
-            RootManager.use { it.execute(RunShell(buildLimitUpdate(plans, upstreamDev, installedDevs))) }
+            RootManager.use { it.execute(RunShell(buildLimitUpdate(plans, upstreamDev, installedDevs, enforcing))) }
             installedLimitsSig = capsSig
             installedDevs = devs
         }

@@ -204,7 +204,6 @@ object XrayController {
 
     private var phoneProc: java.lang.Process? = null
 
-    class TestResult(val label: String, val server: XrayServer, val ok: Boolean, val note: String, val kbps: Long = -1)
     private const val TEST_PORT = 1090
     @Volatile private var lastInfo = ""
     @Volatile private var lastKbps = -1L
@@ -269,105 +268,6 @@ object XrayController {
             }
             return "none"
         } catch (_: Throwable) { return "unknown" }
-    }
-
-    /**
-     * Sends nothing to the real server: points the engine at a local listener and measures the first TLS message (ClientHello) the
-     * engine would send with these settings. Carriers that zero-rate by server name read it from the first network packet, and a hello
-     * bigger than about 1300 bytes is split over two packets, so they may never see the name.
-     */
-    private fun helloInfo(v: XrayServer, lib: String): String {
-        val ss = java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"))
-        val local = XrayServer(protocol = v.protocol, name = "", host = "127.0.0.1", port = ss.localPort, id = v.id, network = "ws", security = "tls",
-            sni = v.sni.ifEmpty { v.wsHost }, wsHost = v.wsHost, path = v.path, fingerprint = v.fingerprint, alpn = v.alpn)
-        val cfg = JSONObject()
-            .put("log", JSONObject().put("loglevel", "none"))
-            .put("inbounds", JSONArray().put(JSONObject().put("tag", "h-in").put("port", TEST_PORT).put("listen", "127.0.0.1")
-                .put("protocol", "socks").put("settings", JSONObject().put("udp", false).put("auth", "noauth"))))
-            .put("outbounds", JSONArray().put(local.outbound(mark = false))).toString()
-        File(dir, "hello.json").writeText(cfg)
-        val pb = ProcessBuilder("/system/bin/sh", "-c", "exec ${quote(lib)} run -c ${quote(File(dir, "hello.json").absolutePath)}")
-            .directory(dir).redirectErrorStream(true).redirectOutput(File(dir, "hello.log"))
-        pb.environment()["XRAY_LOCATION_ASSET"] = dir.absolutePath
-        val proc = pb.start()
-        try {
-            Thread.sleep(1200)
-            val t = Thread { try { PhoneVpn.socksFetch(TEST_PORT, "connectivitycheck.gstatic.com", "/generate_204", 1, StringBuilder(), 2500) } catch (_: Throwable) { } }
-            t.start()
-            ss.soTimeout = 4000
-            ss.accept().use { c ->
-                c.soTimeout = 1500
-                val buf = ByteArray(16384); var n = 0
-                try { while (n < buf.size) { val k = c.getInputStream().read(buf, n, buf.size - n); if (k < 0) break; n += k } } catch (_: java.net.SocketTimeoutException) { }
-                val total = if (n >= 5 && buf[0].toInt() == 0x16) ((buf[3].toInt() and 255) shl 8 or (buf[4].toInt() and 255)) + 5 else n
-                val name = local.sni
-                val seen = name.isNotEmpty() && String(buf, 0, n, Charsets.ISO_8859_1).contains(name)
-                return "first TLS message $total bytes, " + (if (total <= 1300) "fits in one packet" else "does NOT fit in one packet (split in two or more)") + (if (seen) ", name $name visible" else "") + ", ALPN offered: " + helloAlpn(buf, n)
-            }
-        } catch (e: Throwable) { return "could not measure (${e.javaClass.simpleName})" }
-        finally { try { proc.destroyForcibly() } catch (_: Throwable) { }; try { ss.close() } catch (_: Throwable) { }; File(dir, "hello.json").delete() }
-    }
-
-    /**
-     * Tries the saved server as it is, then with multiplexing, ALPN and fingerprint changed one by one, and reports which pass a real
-     * request. Nothing is saved. Lines go to [onLine] as they are known.
-     */
-    suspend fun connectionTest(base: XrayServer, onLine: (String) -> Unit): List<TestResult> = withContext(Dispatchers.IO) {
-        val out = mutableListOf<TestResult>()
-        val lib = prepareBinary()
-        if (lib == null) { onLine("Xray engine missing from this build"); return@withContext out }
-        fun say(t: String) { val r = be.mygod.vpnhotspot.util.AppLog.redact(t); appendLog("Test: $r"); onLine(r) }
-        say("Server: ${base.describe()}")
-        val r0 = try { resolve(base) } catch (_: Throwable) { base }
-        say("Server name resolves to ${r0.host}${if (r0.hostName.isNotEmpty()) " (from ${r0.hostName})" else ""}")
-        val t0 = System.currentTimeMillis()
-        try {
-            java.net.Socket().use { it.connect(java.net.InetSocketAddress(r0.host, r0.port), 8000) }
-            say("TCP connection to the server port: OK (${System.currentTimeMillis() - t0} ms)")
-        } catch (e: Throwable) { say("TCP connection to the server port: FAILED (${e.javaClass.simpleName}). Check the address, the port and the network.") }
-        val ws = probeWsFor(r0)
-        if (ws.isNotEmpty()) say(ws)
-        for ((nm, u) in listOf("ea.com" to "https://www.ea.com/", "a normal site (example.com)" to "https://example.com/", "a large file (speed.cloudflare.com)" to "https://speed.cloudflare.com/__down?bytes=400000")) {
-            val k = PhoneVpn.directKbps(u)
-            say("Direct, without the server: $nm " + (if (k >= 0) "$k kbps" else "could not be loaded") + " (the page size limits the speed of small pages)")
-        }
-        if (base.security == "tls") {
-            for (fp in listOf("go", "chrome", "firefox", "android", "ios")) {
-                if (base.network != "ws") continue
-                say("Hello size, fingerprint $fp${if (fp == base.fingerprint.ifEmpty { "android" }) " (used now)" else ""}: ${try { helloInfo(base.copy(fingerprint = fp), lib) } catch (e: Throwable) { "error" }}")
-            }
-        }
-        val variants = mutableListOf<Pair<String, XrayServer>>()
-        variants += "as saved" to base
-        if (base.mux) variants += "multiplexing off" to base.copy(mux = false)
-        if (base.network == "ws" && base.security == "tls") {
-            if (base.alpn != "http/1.1") variants += "ALPN http/1.1" to base.copy(alpn = "http/1.1")
-            if (base.fingerprint != "chrome") variants += "fingerprint chrome" to base.copy(fingerprint = "chrome")
-            if (base.fingerprint != "go") variants += "fingerprint go (Xray plain hello)" to base.copy(fingerprint = "go")
-            if (base.mux) variants += "multiplexing off + fingerprint chrome" to base.copy(mux = false, fingerprint = "chrome")
-            if (base.mux) variants += "multiplexing off + ALPN http/1.1" to base.copy(mux = false, alpn = "http/1.1")
-            variants += "ALPN http/1.1 + fingerprint chrome" to base.copy(alpn = "http/1.1", fingerprint = "chrome")
-            for (fp in listOf("android", "ios", "firefox", "safari", "randomized")) if (base.fingerprint.ifEmpty { "android" } != fp) variants += "fingerprint $fp" to base.copy(fingerprint = fp)
-            val srvName = base.hostName.ifEmpty { base.host }
-            if (base.sni.isNotEmpty() && base.wsHost.isNotEmpty() && !base.sni.equals(base.wsHost, true)) variants += "Host header = SNI (${base.sni})" to base.copy(wsHost = base.sni)
-            if (base.sni.isNotEmpty() && !base.sni.equals(srvName, true)) variants += "SNI = server name, Host header as saved" to base.copy(sni = srvName)
-        }
-        for ((label, v) in variants) {
-            say("Trying: $label ...")
-            lastInfo = ""
-            val (bad, excerpt) = try { trial(v, lib) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { "error ${e.javaClass.simpleName}" to "" }
-            out += TestResult(label, v, bad.isEmpty(), bad, lastKbps)
-            say(if (bad.isEmpty()) "  WORKS: $lastInfo" + (if (lastKbps in 0..60) ". Data flows, but slowly (${lastKbps} kbps): a throttled line or a slow server, not a wrong setting." else "") else "  FAILS: $bad. $lastInfo $excerpt")
-        }
-        val pass = out.filter { it.ok }
-        val top = pass.maxByOrNull { it.kbps }
-        say(when {
-            pass.isEmpty() -> "Result: no setting got 30 KB through. Compare with this phone's own line speed above: if the phone's own line is also very slow, the line is throttled and this test cannot judge the settings. Otherwise the server or the network is blocking it (wrong ID, blocked address, or data package)."
-            out.first().ok && (top == null || top === out.first() || top.kbps <= out.first().kbps * 3 / 2) -> "Result: the saved settings work in this test. The problem is elsewhere (see the other log lines)."
-            out.first().ok -> "Result: the saved settings work (${out.first().kbps} kbps), but \"${top!!.label}\" is faster (${top.kbps} kbps). Tap Use this setting."
-            else -> "Result: the saved settings fail, but \"${top!!.label}\" works and is the fastest (${top.kbps} kbps). Tap Use this setting."
-        })
-        out
     }
 
     /**

@@ -116,18 +116,6 @@ object PhoneVpn {
      * Fetches [path] from [host] through the local SOCKS [port], naming the host (so the server resolves it, like a browser would).
      * Returns "" when at least [minBytes] arrived, else the reason, and puts the byte count and time in [info].
      */
-    /** Speed of a direct HTTPS download from [url] over this phone's normal connection, in kbps, or -1 when it could not be measured. */
-    fun directKbps(url: String, secs: Int = 8): Long = try {
-        val t0 = System.currentTimeMillis()
-        val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
-        c.connectTimeout = 8000; c.readTimeout = 8000
-        var total = 0L
-        c.inputStream.use { i ->
-            val b = ByteArray(16 * 1024)
-            while (System.currentTimeMillis() - t0 < secs * 1000L) { val k = i.read(b); if (k < 0) break; total += k }
-        }
-        total * 8 / (System.currentTimeMillis() - t0).coerceAtLeast(1)
-    } catch (_: Throwable) { -1 }
 
     fun socksFetch(port: Int, host: String, path: String, minBytes: Int, info: StringBuilder, deadlineMs: Long = 20000): String {
         val t0 = System.currentTimeMillis()

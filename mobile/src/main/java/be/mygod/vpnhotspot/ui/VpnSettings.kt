@@ -175,8 +175,6 @@ fun ErrorLogRow() {
     val context = LocalContext.current
     var open by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf("") }
-    var test by remember { mutableStateOf(false) }
-    VpnTestDialog(test) { test = false }
     PreferenceRow(
         icon = R.drawable.ic_bug_report,
         title = "Error log",
@@ -191,7 +189,6 @@ fun ErrorLogRow() {
                 Column(androidx.compose.ui.Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                     Text(if (text.isBlank()) "Nothing logged." else text.takeLast(6000), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
                 }
-                TextButton(onClick = { open = false; test = true }) { Text("Connection test (advanced)") }
             }
         },
         confirmButton = {
@@ -232,58 +229,3 @@ fun VpnBootRow() {
     )
 }
 
-@Composable
-fun VpnTestDialog(show: Boolean, onClose: () -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var running by remember { mutableStateOf(false) }
-    var results by remember { mutableStateOf<List<XrayController.TestResult>>(emptyList()) }
-    val lines = remember { mutableStateListOf<String>() }
-    if (show) AlertDialog(
-        onDismissRequest = { if (!running) onClose() },
-        title = { Text("Connection test") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                val server = XrayController.savedServers().getOrNull(XrayController.selected)
-                if (lines.isEmpty()) Text(if (server == null) "Add a server in the VPN tab first." else "Tap Run. It takes up to two minutes. Keep Routify open.")
-                lines.forEach { Text(it, style = androidx.compose.material3.MaterialTheme.typography.bodySmall) }
-            }
-        },
-        confirmButton = {
-            Column {
-                val server = XrayController.savedServers().getOrNull(XrayController.selected)
-                val top = results.filter { it.ok }.maxByOrNull { it.kbps }
-                val first = results.firstOrNull()
-                val best = if (top != null && first != null && top !== first && (!first.ok || top.kbps > first.kbps * 3 / 2)) top else null
-                if (best != null) TextButton(onClick = {
-                    val links = XrayController.savedLinks().toMutableList()
-                    val i = XrayController.selected
-                    if (i in links.indices) {
-                        val keep = XrayServer.parse(links[i])
-                        links[i] = best.server.copy(name = keep?.name ?: best.server.name).toLink()
-                        XrayController.saveLinks(links)
-                        lines.add("Saved: ${best.label}. Disconnect and Connect again to use it.")
-                        results = emptyList()
-                    }
-                }) { Text("Use this setting") }
-                TextButton(enabled = !running && server != null, onClick = {
-                    running = true; lines.clear(); results = emptyList()
-                    scope.launch {
-                        try { results = XrayController.connectionTest(server!!) { l -> lines.add(l) } }
-                        catch (e: Throwable) { lines.add("Test stopped: ${e.javaClass.simpleName}") }
-                        running = false
-                    }
-                }) { Text(if (running) "Running..." else "Run") }
-            }
-        },
-        dismissButton = {
-            Row {
-                TextButton(enabled = lines.isNotEmpty(), onClick = {
-                    (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
-                        .setPrimaryClip(ClipData.newPlainText("Routify test", lines.joinToString("\n")))
-                }) { Text("Copy") }
-                TextButton(enabled = !running, onClick = { onClose() }) { Text("Close") }
-            }
-        },
-    )
-}

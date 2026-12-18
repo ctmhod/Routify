@@ -113,6 +113,19 @@ class LimitsScriptTest {
     }
 
     @Test
+    fun clientsLoseIpv6WhileALimitIsInForce() {
+        // The counters are IPv4 only, so a client's IPv6 would escape both the quota and the block.
+        val off = LimitsEnforcer.buildShaping(
+            listOf(plan("192.168.49.24", "aa:bb:cc:dd:ee:ff", down = 500)), null, blockIpv6 = true)
+        assertTrue(off.contains("ip6tables -w -t filter -A routify6 -i 'wlan1' -j DROP"))
+        assertTrue(off.contains("ip6tables -w -t filter -A routify6 -o 'wlan1' -j DROP"))
+        val on = LimitsEnforcer.buildShaping(
+            listOf(plan("192.168.49.24", "aa:bb:cc:dd:ee:ff", down = 500)), null, blockIpv6 = false)
+        assertFalse("with nothing enforced the clients keep their IPv6", on.contains("routify6 -i"))
+        assertTrue("the stop is always taken away first", on.contains("-X routify6"))
+    }
+
+    @Test
     fun writeTheScriptsTheEmulatorMeasurementApplies() {
         // The CI measurement applies exactly what the app would run on a phone, so the speed it reports is the speed
         // this generator produces, not a copy of it.

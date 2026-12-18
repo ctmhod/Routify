@@ -21,7 +21,8 @@ class ShapingTest {
             script.contains("classid 10:9999 htb rate 6400kbit ceil 6400kbit"))
         assertTrue("a guaranteed share with the whole line as the ceiling",
             script.contains("classid 10:1 htb rate 3200kbit ceil 6400kbit"))
-        assertTrue("the device's own queue is fq_codel", script.contains("parent 10:1 handle 1: fq_codel"))
+        assertTrue("the device has its own queue, fq_codel where the kernel has it",
+            script.contains("parent 10:1 handle 1: fq_codel") && script.contains("parent 10:1 handle 1: pfifo"))
         assertTrue(script.contains("filter add dev ap0 parent 10: protocol ip prio 2 " +
             "u32 match ip dst 192.168.49.24/32 flowid 10:1"))
         assertFalse("upload is only shaped when an ifb device is available", script.contains("mirred"))
@@ -60,7 +61,7 @@ class ShapingTest {
         assertTrue("the default class follows the line", script.contains("classid 10:9999 htb rate 6400kbit"))
         assertFalse("the qdisc must not be rebuilt for a new share", script.contains("qdisc replace"))
         assertFalse("the filters must not be rewritten for a new share", script.contains("filter add"))
-        assertFalse("the fq_codel queues must survive", script.contains("fq_codel"))
+        assertFalse("the queues must survive", script.contains("fq_codel") || script.contains("pfifo"))
     }
 
     @Test

@@ -58,7 +58,7 @@ object Shaping {
             val n = index + 1
             if (c.down > 0) {
                 append(classRule(dev, DOWN_HANDLE, n, c.down, c.downCeil))
-                append("$TC qdisc replace dev $dev parent $DOWN_HANDLE$n handle $n: fq_codel 2>/dev/null\n")
+                append(leaf(dev, DOWN_HANDLE, n))
                 append("$TC filter add dev $dev parent $DOWN_HANDLE protocol ip prio 2 " +
                     "u32 match ip dst ${c.ip}/32 flowid $DOWN_HANDLE$n 2>/dev/null\n")
             }
@@ -66,7 +66,7 @@ object Shaping {
                 append("$TC filter add dev $dev parent $INGRESS_HANDLE protocol ip prio 2 " +
                     "u32 match ip src ${c.ip}/32 action mirred egress redirect dev $IFB 2>/dev/null\n")
                 append(classRule(IFB, UP_HANDLE, n, c.up, c.upCeil))
-                append("$TC qdisc replace dev $IFB parent $UP_HANDLE$n handle $n: fq_codel 2>/dev/null\n")
+                append(leaf(IFB, UP_HANDLE, n))
                 append("$TC filter add dev $IFB parent $UP_HANDLE protocol ip prio 2 " +
                     "u32 match ip dst ${c.ip}/32 flowid $UP_HANDLE$n 2>/dev/null\n")
             }
@@ -98,6 +98,14 @@ object Shaping {
         append("$TC qdisc del dev $IFB root handle $UP_HANDLE 2>/dev/null\n")
         append("/system/bin/ip link del $IFB 2>/dev/null\n")
     }
+
+    /**
+     * The device's own queue under its class. fq_codel keeps it short, which is what a busy device needs; a kernel
+     * without it gets a plain queue instead, because the class is what shares the line and must always have one.
+     */
+    private fun leaf(dev: String, handle: String, n: Int): String =
+        "$TC qdisc replace dev $dev parent $handle$n handle $n: fq_codel 2>/dev/null || " +
+            "$TC qdisc replace dev $dev parent $handle$n handle $n: pfifo limit 200 2>/dev/null\n"
 
     /** The class that carries everything not in the split: as fast as the line, so it never slows anything down. */
     private fun defaultClass(dev: String, handle: String, line: Long): String =

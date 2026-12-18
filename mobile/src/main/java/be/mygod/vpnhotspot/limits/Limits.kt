@@ -402,7 +402,8 @@ object LimitsEnforcer {
     /** One mark per client that has an upload speed, in a stable order. */
     internal fun uploadMarks(plans: List<Plan>): Map<String, String> {
         val macs = plans.filter { !it.drop && it.up > 0 }.map { it.mac }.distinct().sorted()
-        return macs.withIndex().associate { (i, mac) -> mac to uploadMark(i) }
+        // The bits leave 31 marks. Past that a device gets no upload class rather than taking another device's.
+        return macs.take(31).withIndex().associate { (i, mac) -> mac to uploadMark(i) }
     }
 
     internal fun uploadMark(index: Int): String {

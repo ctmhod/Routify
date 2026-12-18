@@ -101,7 +101,7 @@ class LimitsScriptTest {
     fun uploadMarksStayOutOfTheBitsTheTunnelAndTheDaemonUse() {
         // Xray marks its own sockets 0x1000000, TPROXY marks 0x2000000 and the daemon intercepts on 0x10000000.
         // A client's upload mark that touched any of them would send its traffic past the tunnel.
-        val marks = (0 until 40).map { LimitsEnforcer.uploadMark(it) }
+        val marks = (0 until 31).map { LimitsEnforcer.uploadMark(it) }
         assertEquals("every client gets its own mark", marks.size, marks.distinct().size)
         for (mark in marks) {
             val v = mark.removePrefix("0x").toLong(16)

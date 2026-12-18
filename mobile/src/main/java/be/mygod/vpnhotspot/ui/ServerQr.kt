@@ -107,36 +107,38 @@ fun ShareServerScreen(server: XrayServer, onBack: () -> Unit) {
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Column(
-                    Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Spacer(Modifier.height(12.dp))
-                    Surface(
-                        shape = RoundedCornerShape(24.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                // The code and the two lines sit in the middle of the screen; the buttons stay at the bottom.
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    Column(
+                        Modifier.align(Alignment.Center).verticalScroll(rememberScrollState())
+                            .padding(horizontal = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        if (bitmap != null) Image(
-                            bitmap = bitmap.asImageBitmap(),
-                            contentDescription = "QR code for this server",
-                            modifier = Modifier.padding(16.dp).size(260.dp).clip(RoundedCornerShape(12.dp)),
-                        ) else Text("Could not draw the code for this server.", Modifier.padding(24.dp))
+                        Surface(
+                            shape = RoundedCornerShape(24.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        ) {
+                            if (bitmap != null) Image(
+                                bitmap = bitmap.asImageBitmap(),
+                                contentDescription = "QR code for this server",
+                                modifier = Modifier.padding(16.dp).size(260.dp).clip(RoundedCornerShape(12.dp)),
+                            ) else Text("Could not draw the code for this server.", Modifier.padding(24.dp))
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        Text(
+                            "Scan this with the other phone's camera, or send the link.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "Anyone with this code can use your server.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
                     }
-                    Spacer(Modifier.height(16.dp))
-                    Text(
-                        "Scan this with the other phone's camera, or send the link.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "Anyone with this code can use your server.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
-                    Spacer(Modifier.height(16.dp))
                 }
                 Column(
                     Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp),

@@ -203,7 +203,9 @@ if tc_ok:
     log('shaping on lo: ' + classes.replace('\n', ' | ') + ' || ' + qdiscs.replace('\n', ' | '))
     check('a share becomes an HTB class on this device',
           '10:1' in classes and ('3.2Mbit' in classes or '3200Kbit' in classes or '4Mbit' in classes), classes[:200])
-    check('each device gets its own fq_codel queue', 'fq_codel' in qdiscs, qdiscs[:200])
+    # fq_codel keeps a device's own queue short, but not every kernel ships it (this emulator has no sch_fq_codel).
+    # The class is what shares the line, and it always has its own queue under it: fq_codel when the kernel has it.
+    check('each device gets its own queue', 'parent 10:1' in qdiscs, qdiscs[:200])
     adb('shell tc qdisc del dev lo root handle 10:')
     left = adb('shell tc class show dev lo').strip()
     check('the shaping is removed again when it is not needed', '10:1' not in left, left[:120])

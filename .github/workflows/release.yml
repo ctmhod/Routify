@@ -267,7 +267,7 @@ jobs:
             exit 1
           fi
           cat > notes.md <<'MD'
-          Fair sharing between devices is queueing now, not a speed cap. With it on, every device using the internet gets its own queue with a guaranteed share of the line and the whole line as its ceiling, so a device that is quiet hands its share to the others at once, and a device that is on its own keeps the whole connection. It is tc HTB with fq_codel under each device, which holds packets back instead of dropping them, and it is attached to the interface the device is on, so it works the same through the VPN server as without it. Nothing is capped with the split off, and nothing is capped on a device that has no limit of its own.
+          Fair sharing between devices is queueing now, not a speed cap. With it on, every device using the internet gets its own queue with a guaranteed share of the line and the whole line as its ceiling, so a device that is quiet hands its share to the others at once, and a device that is on its own keeps the whole connection. It is tc HTB with fq_codel under each device (where the kernel has it), which holds packets back instead of dropping them, and it is attached to the interface the device is on, so it works the same through the VPN server as without it. Nothing is capped with the split off, and nothing is capped on a device that has no limit of its own.
           MD
           gh release create "$TAG" out/Routify.apk --title "Routify $V" --notes-file notes.md
           gh release view "$TAG" --json tagName,assets --jq '{tag: .tagName, assets: [.assets[] | [.name, .size]]}'

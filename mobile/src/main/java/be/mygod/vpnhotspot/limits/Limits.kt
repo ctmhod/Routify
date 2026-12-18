@@ -383,8 +383,8 @@ object LimitsEnforcer {
         }
     }
 
-    internal class Plan(val ip: String, val mac: String, val down: Long, val up: Long, val drop: Boolean,
-                        val dev: String = "")
+    internal class Plan(val ip: String, val mac: String, val down: Long, val downCeil: Long, val up: Long,
+                        val upCeil: Long, val drop: Boolean, val dev: String = "")
 
     internal fun buildRebuild(plans: List<Plan>): String = buildString {
         append(CLEAN_SCRIPT)
@@ -524,22 +524,30 @@ object LimitsEnforcer {
             }
             limitedMacs[mac] = Triple(down, up, drop)
         }
-        // Fair sharing: the devices that are using the internet split what the line can do right now. A device with a
-        // limit of its own keeps it and is not part of the split.
-        val fairCaps = if (LimitsStore.fairShare()) {
+        // Fair sharing: every device that is using the internet gets its own class, with a guaranteed share of the line
+        // and the whole line as its ceiling, so a share nobody is using goes to whoever needs it. A device with a limit
+        // of its own keeps that limit and is not part of the split.
+        val fairSplit = if (LimitsStore.fairShare()) {
             val rates = ratesState.value.mapValues { (_, r) -> FairShare.Cap(r.send / 1024, r.receive / 1024) }
             val managed = limitedMacs.filterValues { it.first > 0 || it.second > 0 }.keys
-            FairShare.caps(fair, now, rates, managed)
+            FairShare.split(fair, now, rates.filterKeys { it !in managed })
         } else {
             if (fair.sampledAt >= 0L) fair.reset()
-            emptyMap()
+            null
         }
+        // One device on the line is not a split: it is left alone and gets the whole connection.
+        val splitHosts = if (fairSplit != null && fairSplit.hosts.size > 1) fairSplit.hosts else emptySet()
+        val share = splitHosts.size
         for ((ip, client) in wanted) {
             val (mac, dev) = client
             val (d, u, drop) = limitedMacs[mac] ?: Triple(0L, 0L, false)
-            val fairCap = if (drop) null else fairCaps[mac]
-            plans.add(Plan(ip, mac, if (d > 0) d else (fairCap?.down ?: 0L),
-                if (u > 0) u else (fairCap?.up ?: 0L), drop, dev))
+            val inSplit = !drop && mac in splitHosts
+            plans.add(Plan(ip, mac,
+                down = if (d > 0) d else if (inSplit) fairSplit!!.lineDown / share else 0L,
+                downCeil = if (d > 0) d else if (inSplit) fairSplit!!.lineDown else 0L,
+                up = if (u > 0) u else if (inSplit) fairSplit!!.lineUp / share else 0L,
+                upCeil = if (u > 0) u else if (inSplit) fairSplit!!.lineUp else 0L,
+                drop = drop, dev = dev))
         }
         // The client list and the limits are tracked apart: a changed limit only rewrites what enforces it, so the
         // bytes counted since the last read are not thrown away.
@@ -594,11 +602,13 @@ object LimitsEnforcer {
         val rateSig = byDev.entries.sortedBy { it.key }.joinToString(";") { (dev, ps) ->
             dev + "=" + ps.sortedBy { it.ip }.joinToString(",") { "${it.ip}:${it.down}/${it.up}" }
         }
+        val lineDown = plans.maxOfOrNull { it.downCeil } ?: 0L
+        val lineUp = plans.maxOfOrNull { it.upCeil } ?: 0L
         if (sig != shapedSig) {
             val script = StringBuilder()
-            if (ifbAvailable) script.append(Shaping.ensureScript())
+            if (ifbAvailable) script.append(Shaping.ensureScript(lineUp))
             for ((dev, ps) in byDev) {
-                script.append(Shaping.build(dev, ps.map { Shaping.Client(it.ip, it.down, it.up) }, ifbAvailable))
+                script.append(Shaping.build(dev, ps.map { client(it) }, lineDown, lineUp, ifbAvailable))
             }
             for (dev in shapedDevs - byDev.keys) script.append(Shaping.clean(dev))
             if (script.isNotEmpty()) RootManager.use { it.execute(RunShell(script.toString())) }
@@ -608,12 +618,14 @@ object LimitsEnforcer {
         } else if (rateSig != shapedRateSig) {
             val script = StringBuilder()
             for ((dev, ps) in byDev) {
-                script.append(Shaping.updateRates(dev, ps.map { Shaping.Client(it.ip, it.down, it.up) }, ifbAvailable))
+                script.append(Shaping.updateRates(dev, ps.map { client(it) }, lineDown, lineUp, ifbAvailable))
             }
             if (script.isNotEmpty()) RootManager.use { it.execute(RunShell(script.toString())) }
             shapedRateSig = rateSig
         }
     }
+
+    private fun client(p: Plan) = Shaping.Client(p.ip, p.down, p.downCeil, p.up, p.upCeil)
 
     /** Puts every shaped interface back the way it was, and removes the ifb device. */
     private suspend fun unshapeAll() {

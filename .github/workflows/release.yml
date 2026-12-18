@@ -267,7 +267,7 @@ jobs:
             exit 1
           fi
           cat > notes.md <<'MD'
-          The fair split divides the line as it is now instead of locking every device to a number measured once. With it on, the devices that are using the internet split what the connection can do right now, a device that starts or stops takes or gives back its share within seconds, and a device that is on its own keeps the whole line. The speed of the line is measured and can always rise, and a share is shaped with tc, which holds packets back instead of dropping them, so a device that reaches its share does not slow the connection down with loss. It is off by default, and with it off no device is capped at all.
+          Fair sharing between devices is queueing now, not a speed cap. With it on, every device using the internet gets its own queue with a guaranteed share of the line and the whole line as its ceiling, so a device that is quiet hands its share to the others at once, and a device that is on its own keeps the whole connection. It is tc HTB with fq_codel under each device, which holds packets back instead of dropping them, and it is attached to the interface the device is on, so it works the same through the VPN server as without it. Nothing is capped with the split off, and nothing is capped on a device that has no limit of its own.
           MD
           gh release create "$TAG" out/Routify.apk --title "Routify $V" --notes-file notes.md
           gh release view "$TAG" --json tagName,assets --jq '{tag: .tagName, assets: [.assets[] | [.name, .size]]}'

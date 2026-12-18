@@ -194,16 +194,21 @@ log('tc: ' + tc.replace('\n', ' '))
 tc_ok = 'tc' in tc and 'not found' not in tc
 if tc_ok:
     adb('shell "tc qdisc replace dev lo root handle 10: htb default 9999; '
-        'tc class replace dev lo parent 10: classid 10:9999 htb rate 10000000kbit ceil 10000000kbit; '
-        'tc class replace dev lo parent 10: classid 10:1 htb rate 4000kbit ceil 4000kbit burst 1000kb cburst 1000kb; '
-        'tc filter replace dev lo parent 10: protocol ip prio 2 handle 1 u32 match ip dst 192.168.49.24/32 flowid 10:1"')
+        'tc class replace dev lo parent 10: classid 10:9999 htb rate 6400kbit ceil 6400kbit; '
+        'tc class replace dev lo parent 10: classid 10:1 htb rate 3200kbit ceil 6400kbit burst 800kb cburst 1600kb; '
+        'tc qdisc replace dev lo parent 10:1 handle 1: fq_codel; '
+        'tc filter add dev lo parent 10: protocol ip prio 2 u32 match ip dst 192.168.49.24/32 flowid 10:1"')
     classes = adb('shell tc class show dev lo').strip()
-    log('shaping on lo: ' + classes.replace('\n', ' | '))
+    qdiscs = adb('shell tc qdisc show dev lo').strip()
+    log('shaping on lo: ' + classes.replace('\n', ' | ') + ' || ' + qdiscs.replace('\n', ' | '))
     check('a share becomes an HTB class on this device',
-          '10:1' in classes and ('4Mbit' in classes or '4000Kbit' in classes), classes[:200])
+          '10:1' in classes and ('3.2Mbit' in classes or '3200Kbit' in classes or '4Mbit' in classes), classes[:200])
+    check('each device gets its own fq_codel queue', 'fq_codel' in qdiscs, qdiscs[:200])
     adb('shell tc qdisc del dev lo root handle 10:')
     left = adb('shell tc class show dev lo').strip()
     check('the shaping is removed again when it is not needed', '10:1' not in left, left[:120])
+    fq = adb('shell tc qdisc add dev lo root fq_codel 2>&1; tc qdisc del dev lo root 2>/dev/null; echo done')
+    log('fq_codel on this kernel: ' + fq.strip().replace('\n', ' ')[:120])
 else:
     log('NOTE tc is not on this image, so the shaping commands could not be checked here')
 # The engine must multiplex: one warm connection to the server instead of one connection per app connection.

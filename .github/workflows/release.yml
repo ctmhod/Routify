@@ -149,7 +149,10 @@ jobs:
             chk x86_64 $lib "x86-64"
           done
           cd $GITHUB_WORKSPACE
-          ls -l out
+          # The shaper scripts the unit tests wrote from LimitsEnforcer: the measurement below applies these, not a copy.
+          mkdir -p out/shaper
+          cp mobile/build/shaper/*.sh out/shaper/
+          ls -l out out/shaper
           echo "APK size: $(du -h $f | cut -f1)" | tee -a $GITHUB_STEP_SUMMARY
 
       - name: Upload artifact
@@ -232,6 +235,16 @@ jobs:
           profile: pixel_5
           disable-animations: true
           script: PFX=armv7-translated APK=/tmp/only-armeabi-v7a.apk EXPECT_ABI=armeabi-v7a bash .github/ci/run-abi-test.sh
+      - name: The speed a limited device really gets, measured
+        timeout-minutes: 20
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          profile: pixel_5
+          disable-animations: true
+          script: python3 .github/ci/shape-test.py
       - name: Upload test output
         if: always()
         uses: actions/upload-artifact@v7
@@ -267,7 +280,7 @@ jobs:
             exit 1
           fi
           cat > notes.md <<'MD'
-          The automatic fair split is gone: the internet is left open, and the only speed a device has is the one you set for it on the Clients page (or in the default limits in Settings). Nothing is capped, shaped or measured on its own any more. Also in this version: the server's share screen now sits in the middle of the page on a tablet instead of being pinned to the top.
+          A speed limit is now kept by queueing instead of by throwing packets away. Each device with a limit gets its own class on the phone, and its traffic is let out at exactly the speed you set: the phone holds the extra packets for a moment instead of dropping them, so nothing is sent again, no data is wasted on repeats and a limited device no longer stutters. Devices without a limit are not touched at all and keep the whole line, and when no device has a limit there is no queueing anywhere. The speeds you type are the same kB/s as before, and the data quota with Block or Slow to works as it did.
           MD
           gh release create "$TAG" out/Routify.apk --title "Routify $V" --notes-file notes.md
           gh release view "$TAG" --json tagName,assets --jq '{tag: .tagName, assets: [.assets[] | [.name, .size]]}'

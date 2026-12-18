@@ -18,7 +18,7 @@ class LimitsScriptTest {
         assertTrue(script.contains("classid 7a01:16 htb rate 4096kbit ceil 4096kbit quantum 1500"))
         assertTrue(script.contains("classid 7a02:16 htb rate 2048kbit ceil 2048kbit quantum 1500"))
         assertTrue(script.contains("u32 match ip dst 192.168.49.24/32 flowid 7a01:16"))
-        assertTrue(script.contains("handle 0x00200000/0x0fe00000 fw flowid 7a02:16"))
+        assertTrue(script.contains("u32 match mark 0x00200000 0x0fe00000 flowid 7a02:16"))
         assertTrue(script.contains("--set-xmark 0x00200000/0x0fe00000"))
         assertFalse("a speed must not throw packets away", script.contains("hashlimit"))
         assertFalse(script.contains("-A routify_lim_in -s 192.168.49.24 -j DROP"))
@@ -39,7 +39,7 @@ class LimitsScriptTest {
         val script = LimitsEnforcer.buildShaping(listOf(plan("192.168.49.24", "aa:bb:cc:dd:ee:ff")), "rmnet_data0")
         assertFalse(script.contains("htb"))
         assertFalse(script.contains("u32"))
-        assertFalse(script.contains("fw flowid"))
+        assertFalse(script.contains(" fw "))
     }
 
     @Test

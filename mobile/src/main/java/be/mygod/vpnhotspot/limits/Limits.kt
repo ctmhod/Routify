@@ -472,9 +472,10 @@ object LimitsEnforcer {
             val mark = marks[p.mac] ?: continue
             val cls = TC_UP + (TC_FIRST_CLASS + i)
             append(tcClass(upstream, TC_UP, cls, p.up))
-            // The fw classifier takes its mask with the handle: handle MARK/MASK fw.
+            // u32 matches the mark with its mask on every iproute2 Android has shipped; the fw classifier changed
+            // its syntax between versions and silently matched nothing on the older ones.
             append("$TC filter replace dev ${tcDev(upstream)} parent $TC_UP protocol ip prio 1 " +
-                    "handle $mark/$TC_MARK_MASK fw flowid $cls\n")
+                    "u32 match mark $mark $TC_MARK_MASK flowid $cls\n")
         }
     }
 

@@ -291,8 +291,8 @@ ut = texts(); log('STATE DIALOG: ' + ' | '.join(ut))
 # GitHub answers anonymous callers with a 403 once an address has used its 60 calls for the hour, and CI runners
 # share addresses, so the online path can be unavailable through no fault of the app. That is a known state: it is
 # logged, and the download half of the check is skipped rather than failed.
-if 'GitHub answered 403' in ' '.join(ut):
-    log('KNOWN: GitHub rate-limited the update check from this runner, so the Download path was not exercised')
+if 'GitHub answered 403' in ' '.join(ut) or 'Could not reach GitHub' in ' '.join(ut):
+    log('KNOWN: GitHub did not answer the update check from this runner (rate limit or network), so the Download path was not exercised')
 else:
     check('update available shows Download and Close', all(x in ut for x in ('Download', 'Close')))
     tap('Download'); time.sleep(3)

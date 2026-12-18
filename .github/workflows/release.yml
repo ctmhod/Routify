@@ -151,7 +151,7 @@ jobs:
           cd $GITHUB_WORKSPACE
           # The shaper scripts the unit tests wrote from LimitsEnforcer: the measurement below applies these, not a copy.
           mkdir -p out/shaper
-          cp mobile/build/shaper/*.sh out/shaper/
+          cp mobile/build/shaper/*.sh out/shaper/ 2>/dev/null || cp build/shaper/*.sh out/shaper/
           ls -l out out/shaper
           echo "APK size: $(du -h $f | cut -f1)" | tee -a $GITHUB_STEP_SUMMARY
 
@@ -280,7 +280,7 @@ jobs:
             exit 1
           fi
           cat > notes.md <<'MD'
-          A speed limit is now kept by queueing instead of by throwing packets away. Each device with a limit gets its own class on the phone, and its traffic is let out at exactly the speed you set: the phone holds the extra packets for a moment instead of dropping them, so nothing is sent again, no data is wasted on repeats and a limited device no longer stutters. Devices without a limit are not touched at all and keep the whole line, and when no device has a limit there is no queueing anywhere. The speeds you type are the same kB/s as before, and the data quota with Block or Slow to works as it did.
+          A speed limit is now kept by queueing instead of by throwing packets away. Each device with a limit gets its own class on the phone, and its traffic is let out at exactly the speed you set: the phone holds the extra packets for a moment instead of dropping them, so nothing is sent again, no data is wasted on repeats and a limited device no longer stutters. Devices without a limit are not touched at all and keep the whole line, and when no device has a limit there is no queueing anywhere. The speeds you type are the same kB/s as before, and the data quota with Block or Slow to works as it did. The device list and the counters now come round twice as often, every ten seconds instead of every twenty.
           MD
           gh release create "$TAG" out/Routify.apk --title "Routify $V" --notes-file notes.md
           gh release view "$TAG" --json tagName,assets --jq '{tag: .tagName, assets: [.assets[] | [.name, .size]]}'

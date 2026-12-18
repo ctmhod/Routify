@@ -197,7 +197,7 @@ data class RunShellText(val script: String) : RootCommand<ShellText> {
 object LimitsEnforcer {
     class Rate(val send: Long, val receive: Long)
 
-    private const val TICK_MS = 20_000L
+    private const val TICK_MS = 10_000L
     private const val FAST_TICK_MS = 2_000L
     private const val MB = 1024L * 1024L
     private const val KEY_TOTALS = "routify.acct.totals"
@@ -445,7 +445,8 @@ object LimitsEnforcer {
      * and put back on each change: a client that lost its speed, moved to another address or left must not keep a
      * class behind.
      */
-    internal fun buildShaping(plans: List<Plan>, upstream: String?, known: Collection<String> = emptyList()): String = buildString {
+    internal fun buildShaping(plans: List<Plan>, upstream: String? = null,
+                                known: Collection<String> = emptyList()): String = buildString {
         val shaped = plans.filter { !it.drop && (it.down > 0 || it.up > 0) }
         val receiving = shaped.filter { it.down > 0 }.groupBy { it.dev }
         val sending = shaped.filter { it.up > 0 }
@@ -473,7 +474,8 @@ object LimitsEnforcer {
         }
     }
 
-    internal fun buildRebuild(plans: List<Plan>, upstream: String?, known: Collection<String> = emptyList()): String = buildString {
+    internal fun buildRebuild(plans: List<Plan>, upstream: String? = null,
+                                known: Collection<String> = emptyList()): String = buildString {
         append(CLEAN_SCRIPT)
         for (c in CHAINS) append("$IPT -N $c 2>/dev/null; $IPT -F $c\n")
         append("$IPT -I PREROUTING 1 -j routify_acct_in\n")
@@ -493,7 +495,8 @@ object LimitsEnforcer {
      * The rules for one client. Only these change when a speed or a block changes, so they are rebuilt on their own
      * and the counting chains are left alone (rebuilding them would drop what was counted since the last read).
      */
-    internal fun buildLimitUpdate(plans: List<Plan>, upstream: String?, known: Collection<String> = emptyList()): String = buildString {
+    internal fun buildLimitUpdate(plans: List<Plan>, upstream: String? = null,
+                                    known: Collection<String> = emptyList()): String = buildString {
         append("$IPT -F routify_lim_in 2>/dev/null\n")
         append("$IPT -F routify_lim_out 2>/dev/null\n")
         val marks = uploadMarks(plans)

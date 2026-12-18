@@ -21,7 +21,8 @@ import time
 
 DEV = "eth0"
 HOST = "10.0.2.2"          # the emulator's gateway, which is this runner
-GUEST = "10.0.2.15"        # the emulator's own address
+GUEST = "10.0.2.15"        # the emulator's own address, replaced with the one it really has
+GUEST_SCRIPT = "10.0.2.15"  # the address the generated upload script was written with
 BLOCK = 65536
 COUNT = 80                 # 5 MiB
 PORT = 9999
@@ -119,6 +120,19 @@ def check(what, value, low, high):
     return ok
 
 
+def device():
+    """The interface the emulator really sends by: recent images use wlan0, not eth0."""
+    out = shell("ip route get 10.0.2.2 2>/dev/null || ip route get 8.8.8.8")
+    found = re.search(r"\bdev (\S+)", out)
+    return found.group(1) if found else DEV
+
+
+def guest_address(dev):
+    out = shell(f"ip -4 addr show dev {dev}")
+    found = re.search(r"inet (\d+\.\d+\.\d+\.\d+)/", out)
+    return found.group(1) if found else GUEST
+
+
 def main():
     adb("root")
     adb("wait-for-device")
@@ -130,8 +144,17 @@ def main():
         sys.exit(1)
     version = shell("/system/bin/tc -V").strip() or "(no tc)"
     log(f"tc: {version}")
-    push("out/shaper/down.sh", "/data/local/tmp/shaper-down.sh")
-    push("out/shaper/up.sh", "/data/local/tmp/shaper-up.sh")
+    global DEV, GUEST
+    DEV = device()
+    GUEST = guest_address(DEV)
+    log(f"the emulator sends by {DEV}, its address is {GUEST}")
+    # The scripts are the app's own output; only the interface name is the emulator's rather than a phone's.
+    for name in ("down", "up"):
+        script = open(f"out/shaper/{name}.sh").read().replace("'eth0'", f"'{DEV}'")
+        if name == "up":
+            script = script.replace(GUEST_SCRIPT, GUEST)
+        open(f"/tmp/shaper-{name}.sh", "w").write(script)
+        push(f"/tmp/shaper-{name}.sh", f"/data/local/tmp/shaper-{name}.sh")
 
     # 1. nothing shaped: the whole line, which is what an unlimited device keeps.
     shell(f"/system/bin/tc qdisc del dev {DEV} root 2>/dev/null")
@@ -141,6 +164,7 @@ def main():
     shell("sh /data/local/tmp/shaper-down.sh")
     classes = shell(f"/system/bin/tc class show dev {DEV}")
     log(classes.strip())
+    log(shell(f"/system/bin/tc filter show dev {DEV}").strip())
     if "7a01:16" not in classes:
         log("the download class was not installed")
         sys.exit(1)

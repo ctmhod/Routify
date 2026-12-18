@@ -41,7 +41,8 @@ class ShapingTest {
         assertTrue(script.contains("filter del dev ap0 parent ffff:"))
         assertTrue(script.contains("filter add dev ap0 parent ffff: protocol ip prio 2 " +
             "u32 match ip src 192.168.49.24/32 action mirred egress redirect dev ifbroutify"))
-        assertTrue(script.contains("classid 20:1 htb rate 1600kbit ceil 3200kbit"))
+        // The upload class mirrors the download one: 400 kB/s guaranteed, the whole 800 kB/s line as its ceiling.
+        assertTrue(script.contains("classid 20:1 htb rate 3200kbit ceil 6400kbit"))
     }
 
     @Test

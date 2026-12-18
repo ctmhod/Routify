@@ -222,6 +222,9 @@ object LimitsEnforcer {
     private var installedIps: Map<String, String> = emptyMap()
     /** The caps that are installed now, kept apart from the client list so a new share does not reset the counters. */
     private var installedLimitsSig: String? = null
+    /** The interfaces the shaper was put on, so a change cleans the ones that are no longer used. */
+    private var installedDevs: Set<String> = emptySet()
+    private var warnedNoTc = false
     private var totals: MutableMap<String, LongArray>? = null
 
     fun updateClients(macs: Collection<String>) {
@@ -358,51 +361,159 @@ object LimitsEnforcer {
         }
     }
 
-    internal class Plan(val ip: String, val mac: String, val down: Long, val up: Long, val drop: Boolean)
+    /** One client: its address, its MAC, the interface it is on, and the speeds that apply to it. */
+    internal class Plan(val ip: String, val mac: String, val dev: String, val down: Long, val up: Long,
+                        val drop: Boolean)
 
-    internal fun buildRebuild(plans: List<Plan>): String = buildString {
+    /**
+     * A client's speed is kept by queueing, not by throwing packets away: HTB gives each limited client a class that
+     * lets its traffic out at exactly the speed the user set, with fq_codel underneath so the queue stays short.
+     * Dropped packets only make the sender retransmit, which wastes data and stutters; queueing paces them instead.
+     *
+     * Download is shaped where the packets leave for the client, so the class is picked by destination address on the
+     * interface the client is on. Upload is shaped where the packets leave for the internet, and by then NAT has
+     * already replaced the client's address with the phone's, so each client's upload packets are marked first (mangle
+     * PREROUTING, the same hook the counters use) and the class is picked by that mark.
+     *
+     * Nothing is moved to another interface: Xray's interception rules and the daemon's DNS, ACL and NAT rules all
+     * match the client's own interface, and an ifb would make every one of them stop matching.
+     */
+    private const val TC = "/system/bin/tc"
+
+    /** Root qdisc on the interface a client is on: what the client receives. */
+    private const val TC_DOWN = "7a01:"
+
+    /** Root qdisc on the interface traffic leaves by: what a client sends. */
+    private const val TC_UP = "7a02:"
+
+    /** The class everything without a speed of its own goes to, so it keeps the whole line. */
+    private const val TC_UNLIMITED = "2"
+    private const val TC_FIRST_CLASS = 16
+    private const val TC_LINE = "1000mbit"
+    private const val TC_QUEUE = "fq_codel"
+    private const val TC_QUEUE_FALLBACK = "pfifo limit 400"
+
+    /**
+     * Bits of the packet mark that name a client's upload class. Xray marks its own sockets 0x1000000, TPROXY marks
+     * 0x2000000 and the daemon intercepts on 0x10000000, so those three bits stay outside this mask.
+     */
+    private const val TC_MARK_MASK = "0x0fe00000"
+
+    /** One mark per client that has an upload speed, in a stable order. */
+    internal fun uploadMarks(plans: List<Plan>): Map<String, String> {
+        val macs = plans.filter { !it.drop && it.up > 0 }.map { it.mac }.distinct().sorted()
+        return macs.withIndex().associate { (i, mac) -> mac to uploadMark(i) }
+    }
+
+    internal fun uploadMark(index: Int): String {
+        val v = index + 1
+        val bits = ((v and 0x7) shl 21) or (((v shr 3) and 0x3) shl 26)
+        return "0x%08x".format(bits)
+    }
+
+    /** The interface wants kbit, the user thinks in kB/s. */
+    private fun kbit(kb: Long) = "${kb * 8}kbit"
+
+    private fun tcDev(dev: String) = "'" + dev.replace("'", "'\\''") + "'"
+
+    /** Takes the shaper off one interface, and only if that shaper is ours. */
+    private fun tcClear(dev: String) = "if $TC qdisc show dev ${tcDev(dev)} 2>/dev/null | grep -qE '7a0[12]:'; " +
+            "then $TC qdisc del dev ${tcDev(dev)} root 2>/dev/null; fi\n"
+
+    private fun tcQueue(dev: String, cls: String) = "$TC qdisc replace dev ${tcDev(dev)} parent $cls $TC_QUEUE " +
+            "2>/dev/null || $TC qdisc replace dev ${tcDev(dev)} parent $cls $TC_QUEUE_FALLBACK\n"
+
+    /** A root HTB with one class that has no speed of its own, so anything not shaped keeps the whole line. */
+    private fun tcRoot(dev: String, handle: String) = buildString {
+        append("$TC qdisc replace dev ${tcDev(dev)} root handle $handle htb default $TC_UNLIMITED\n")
+        append("$TC class replace dev ${tcDev(dev)} parent $handle classid ${handle}1 htb " +
+                "rate $TC_LINE ceil $TC_LINE\n")
+        append("$TC class replace dev ${tcDev(dev)} parent ${handle}1 classid $handle$TC_UNLIMITED htb " +
+                "rate $TC_LINE ceil $TC_LINE\n")
+        append(tcQueue(dev, "$handle$TC_UNLIMITED"))
+    }
+
+    private fun tcClass(dev: String, handle: String, cls: String, kb: Long) = buildString {
+        // A small quantum keeps the class letting a packet or so out per round instead of a burst.
+        append("$TC class replace dev ${tcDev(dev)} parent ${handle}1 classid $cls htb " +
+                "rate ${kbit(kb)} ceil ${kbit(kb)} quantum 1500\n")
+        append(tcQueue(dev, cls))
+    }
+
+    /**
+     * The whole shaper, or nothing but the clean-up when no client has a speed of its own. Everything is taken down
+     * and put back on each change: a client that lost its speed, moved to another address or left must not keep a
+     * class behind.
+     */
+    internal fun buildShaping(plans: List<Plan>, upstream: String?, known: Collection<String> = emptyList()): String = buildString {
+        val shaped = plans.filter { !it.drop && (it.down > 0 || it.up > 0) }
+        val receiving = shaped.filter { it.down > 0 }.groupBy { it.dev }
+        val sending = shaped.filter { it.up > 0 }
+        val marks = uploadMarks(plans)
+        for (dev in (plans.map { it.dev } + listOfNotNull(upstream) + known).distinct().sorted()) append(tcClear(dev))
+        if (shaped.isEmpty()) return@buildString
+        for ((dev, clients) in receiving) {
+            append(tcRoot(dev, TC_DOWN))
+            for ((i, p) in clients.withIndex()) {
+                val cls = TC_DOWN + (TC_FIRST_CLASS + i)
+                append(tcClass(dev, TC_DOWN, cls, p.down))
+                append("$TC filter replace dev ${tcDev(dev)} parent $TC_DOWN protocol ip prio 1 " +
+                        "u32 match ip dst ${p.ip}/32 flowid $cls\n")
+            }
+        }
+        if (sending.isEmpty() || upstream == null) return@buildString
+        append(tcRoot(upstream, TC_UP))
+        for ((i, p) in sending.withIndex()) {
+            val mark = marks[p.mac] ?: continue
+            val cls = TC_UP + (TC_FIRST_CLASS + i)
+            append(tcClass(upstream, TC_UP, cls, p.up))
+            append("$TC filter replace dev ${tcDev(upstream)} parent $TC_UP protocol ip prio 1 " +
+                    "handle $mark fw mask $TC_MARK_MASK flowid $cls\n")
+        }
+    }
+
+    internal fun buildRebuild(plans: List<Plan>, upstream: String?, known: Collection<String> = emptyList()): String = buildString {
         append(CLEAN_SCRIPT)
         for (c in CHAINS) append("$IPT -N $c 2>/dev/null; $IPT -F $c\n")
         append("$IPT -I PREROUTING 1 -j routify_acct_in\n")
         append("$IPT -I PREROUTING 1 -j routify_lim_in\n")
         append("$IPT -I POSTROUTING 1 -j routify_acct_out\n")
         append("$IPT -I POSTROUTING 1 -j routify_lim_out\n")
+        val marks = uploadMarks(plans)
         for (p in plans) {
             append("$IPT -A routify_acct_in -s ${p.ip} -j RETURN\n")
             append("$IPT -A routify_acct_out -d ${p.ip} -j RETURN\n")
-            append(limitRules(p))
+            append(limitRules(p, marks[p.mac]))
         }
+        append(buildShaping(plans, upstream, known))
     }
 
     /**
-     * The limit rules for one client. Only these change when fair sharing re-divides the connection, so they are
-     * rebuilt on their own and the counting chains are left alone (rebuilding them would drop what was counted
-     * since the last read).
+     * The rules for one client. Only these change when a speed or a block changes, so they are rebuilt on their own
+     * and the counting chains are left alone (rebuilding them would drop what was counted since the last read).
      */
-    internal fun buildLimitUpdate(plans: List<Plan>): String = buildString {
+    internal fun buildLimitUpdate(plans: List<Plan>, upstream: String?, known: Collection<String> = emptyList()): String = buildString {
         append("$IPT -F routify_lim_in 2>/dev/null\n")
         append("$IPT -F routify_lim_out 2>/dev/null\n")
-        for (p in plans) append(limitRules(p))
+        val marks = uploadMarks(plans)
+        for (p in plans) append(limitRules(p, marks[p.mac]))
+        append(buildShaping(plans, upstream, known))
     }
 
-    private fun limitRules(p: Plan): String {
-        val tag = p.mac.replace(":", "").takeLast(10)
-        return if (p.drop) {
-            "$IPT -A routify_lim_in -s ${p.ip} -j DROP\n" +
-            "$IPT -A routify_lim_out -d ${p.ip} -j DROP\n"
-        } else buildString {
-            // Byte-mode hashlimit REQUIRES an explicit burst: without --hashlimit-burst the
-            // userspace check leaves cfg.burst = 0, and on hashlimit revisions 1/2 (kernels
-            // older than ~5.18) that makes credit_cap = 0 so every packet matches "above" and
-            // the limit acts as a full block. Two seconds' worth of the rate passes the
-            // userspace minimum (one second) and keeps bursts small.
-            if (p.up > 0) append("$IPT -A routify_lim_in -s ${p.ip} -m hashlimit " +
-                "--hashlimit-above ${p.up}kb/s --hashlimit-burst ${p.up * 2}kb " +
-                "--hashlimit-mode srcip --hashlimit-name ru$tag -j DROP\n")
-            if (p.down > 0) append("$IPT -A routify_lim_out -d ${p.ip} -m hashlimit " +
-                "--hashlimit-above ${p.down}kb/s --hashlimit-burst ${p.down * 2}kb " +
-                "--hashlimit-mode dstip --hashlimit-name rd$tag -j DROP\n")
-        }
+    /** Everything Routify installed, taken away: the chains, and the shaper on the interfaces it was using. */
+    internal fun buildClean(devs: Collection<String>): String = buildString {
+        append(CLEAN_SCRIPT)
+        for (dev in devs) append(tcClear(dev))
+    }
+
+    private fun limitRules(p: Plan, mark: String?): String {
+        if (p.drop) return "$IPT -A routify_lim_in -s ${p.ip} -j DROP\n" +
+                "$IPT -A routify_lim_out -d ${p.ip} -j DROP\n"
+        // The upload class is found by this mark: by the time the packet leaves for the internet, NAT has already
+        // replaced the client's address with the phone's.
+        if (p.up > 0 && mark != null) return "$IPT -A routify_lim_in -s ${p.ip} -j MARK " +
+                "--set-xmark $mark/$TC_MARK_MASK\n"
+        return ""
     }
 
     /** ip -> bytes from the lines of `iptables -L -nvx` output; the address is the source (upload chain) or destination column. */
@@ -460,7 +571,7 @@ object LimitsEnforcer {
         } else if (installedIps.isEmpty()) ratesState.value = emptyMap()
         lastRead = readAt
         // 2. which addresses belong to the clients now
-        val wanted = LinkedHashMap<String, String>()
+        val wanted = LinkedHashMap<String, Pair<String, String>>()
         for (line in neigh.lines()) {
             val t = line.trim().split(Regex("\\s+"))
             val li = t.indexOf("lladdr")
@@ -468,8 +579,11 @@ object LimitsEnforcer {
             val state = t.last()
             if (state == "FAILED" || state == "INCOMPLETE") continue
             val mac = t[li + 1].lowercase()
-            val dev = t.getOrNull(t.indexOf("dev") + 1)
-            if (mac in macs || (anyClient && dev != null && dev != upstreamDev && !t[0].startsWith("169.254."))) wanted[t[0]] = mac
+            // The interface the client is on is where its speed is queued, so a neighbour without one is not a client.
+            val dev = t.getOrNull(t.indexOf("dev") + 1) ?: continue
+            if (mac in macs || (anyClient && dev != upstreamDev && !t[0].startsWith("169.254."))) {
+                wanted[t[0]] = mac to dev
+            }
         }
         // 3. limits for each client
         val now = readAt
@@ -483,7 +597,7 @@ object LimitsEnforcer {
             Timber.w(e)
             emptySet()
         }
-        val allMacs = (macs + wanted.values + blockedMacs).toSortedSet()
+        val allMacs = (macs + wanted.values.map { it.first } + blockedMacs).toSortedSet()
         val plans = ArrayList<Plan>()
         val limitedMacs = HashMap<String, Triple<Long, Long, Boolean>>()
         for (mac in allMacs) {
@@ -510,32 +624,43 @@ object LimitsEnforcer {
         }
         // A device is only held to a speed when the user set one for it: with no limit anywhere, a device gets the whole
         // connection and nothing is dropped.
-        for ((ip, mac) in wanted) {
+        for ((ip, client) in wanted) {
+            val (mac, dev) = client
             val (down, up, drop) = limitedMacs[mac] ?: Triple(0L, 0L, false)
-            plans.add(Plan(ip, mac, down, up, drop))
+            plans.add(Plan(ip, mac, dev, down, up, drop))
         }
         // The client list and the caps are tracked apart: a new share only rewrites the limit rules, so the bytes
         // counted since the last read are not thrown away.
-        val sig = plans.sortedBy { it.ip }.joinToString(";") { "${it.ip}|${it.mac}|${it.drop}" }
-        val capsSig = plans.sortedBy { it.ip }.joinToString(";") { "${it.ip}|${it.down}|${it.up}" }
+        val sig = plans.sortedBy { it.ip }.joinToString(";") { "${it.ip}|${it.mac}|${it.dev}|${it.drop}" }
+        val capsSig = plans.sortedBy { it.ip }.joinToString(";") { "${it.ip}|${it.down}|${it.up}" } +
+                "|up:${upstreamDev.orEmpty()}"
+        val devs = (plans.map { it.dev } + listOfNotNull(upstreamDev)).toSet()
+        // A phone without tc cannot queue a speed; say so once instead of leaving the limit silently off.
+        if (!warnedNoTc && !java.io.File("/system/bin/tc").exists()) {
+            warnedNoTc = true
+            Timber.w("No /system/bin/tc on this device: a device's speed cannot be queued")
+        }
         if (plans.isEmpty()) {
             if (installedSig != null) {
-                RootManager.use { it.execute(RunShell(CLEAN_SCRIPT)) }
+                RootManager.use { it.execute(RunShell(buildClean(installedDevs))) }
                 installedSig = null
                 installedLimitsSig = null
                 installedIps = emptyMap()
+                installedDevs = emptySet()
                 ratesState.value = emptyMap()
             }
             return
         }
         if (sig != installedSig || chainsMissing) {
-            RootManager.use { it.execute(RunShell(buildRebuild(plans))) }
+            RootManager.use { it.execute(RunShell(buildRebuild(plans, upstreamDev, installedDevs))) }
             installedSig = sig
             installedLimitsSig = capsSig
             installedIps = plans.associate { it.ip to it.mac }
+            installedDevs = devs
         } else if (capsSig != installedLimitsSig) {
-            RootManager.use { it.execute(RunShell(buildLimitUpdate(plans))) }
+            RootManager.use { it.execute(RunShell(buildLimitUpdate(plans, upstreamDev, installedDevs))) }
             installedLimitsSig = capsSig
+            installedDevs = devs
         }
     }
 }

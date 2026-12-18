@@ -188,6 +188,24 @@ root()
 check('proxy mode: xray core process running', xray_running())
 check('proxy mode: HTTP proxy port 8080 listening', listening(8080))
 check('proxy mode: SOCKS port 1080 listening', listening(1080))
+# A share is shaped with tc, which holds packets back instead of dropping them. Run the exact commands the app runs.
+tc = adb('shell "command -v tc; tc -V 2>&1 | head -1"').strip()
+log('tc: ' + tc.replace('\n', ' '))
+tc_ok = 'tc' in tc and 'not found' not in tc
+if tc_ok:
+    adb('shell "tc qdisc replace dev lo root handle 10: htb default 9999; '
+        'tc class replace dev lo parent 10: classid 10:9999 htb rate 10000000kbit ceil 10000000kbit; '
+        'tc class replace dev lo parent 10: classid 10:1 htb rate 4000kbit ceil 4000kbit burst 1000kb cburst 1000kb; '
+        'tc filter replace dev lo parent 10: protocol ip prio 2 handle 1 u32 match ip dst 192.168.49.24/32 flowid 10:1"')
+    classes = adb('shell tc class show dev lo').strip()
+    log('shaping on lo: ' + classes.replace('\n', ' | '))
+    check('a share becomes an HTB class on this device',
+          '10:1' in classes and ('4Mbit' in classes or '4000Kbit' in classes), classes[:200])
+    adb('shell tc qdisc del dev lo root handle 10:')
+    left = adb('shell tc class show dev lo').strip()
+    check('the shaping is removed again when it is not needed', '10:1' not in left, left[:120])
+else:
+    log('NOTE tc is not on this image, so the shaping commands could not be checked here')
 # The engine must multiplex: one warm connection to the server instead of one connection per app connection.
 try:
     cfg = adb('shell cat /data/data/app.routify/app_xray/config.json')
@@ -208,6 +226,13 @@ def page(label, timeout=12):
     return r.strip()
 idle = page('page through the tunnel, link idle')
 check('a page opens through the tunnel', idle.endswith('200'), idle)
+# Nothing may cap a device that has no limit of its own, and nothing may be dropped for it: with the link shaped to
+# 5 Mbit/s the download has to run at the link's own speed. A measured cap or a drop rule shows up here as a fraction.
+solo = sh(f'curl -s -o /dev/null -x http://127.0.0.1:18080 --max-time 90 --retry 2 '
+          f'-w "%{{size_download}} %{{speed_download}}" {ORIGIN}/big.bin', 120).split()
+solo_kbps = (float(solo[1]) * 8 / 1000) if len(solo) == 2 and float(solo[1] or 0) > 0 else 0.0
+log(f'solo download through the tunnel: {solo[0] if solo else "?"} bytes at {solo_kbps:.0f} kbit/s')
+check('a device with no limit of its own gets the link speed', solo_kbps >= 2000, f'{solo_kbps:.0f} kbit/s of 5000')
 dl = subprocess.Popen(f'curl -s -o /dev/null -x http://127.0.0.1:18080 --max-time 90 --retry 2 -w "%{{size_download}}" {ORIGIN}/big.bin',
                       shell=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
 time.sleep(1)

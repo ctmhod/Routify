@@ -139,9 +139,12 @@ object LimitsStore {
         return result
     }
 
-    /** Fair sharing is on by default: the devices that are using the internet split it, and nobody gets a fixed limit. */
+    /**
+     * Fair sharing is off by default: no device is capped until the user turns it on. When it is on, the devices that
+     * are using the internet split the line between them, and a device that is on its own is never capped.
+     */
     @Synchronized
-    fun fairShare(): Boolean = app.pref.getBoolean(KEY_FAIR, true)
+    fun fairShare(): Boolean = app.pref.getBoolean(KEY_FAIR, false)
 
     @Synchronized
     fun setFairShare(enabled: Boolean) {
@@ -209,7 +212,7 @@ object LimitsEnforcer {
 
     private const val TICK_MS = 20_000L
     private const val FAST_TICK_MS = 2_000L
-    /** Fair sharing re-divides the connection as devices start and stop using it, so it needs a shorter tick. */
+    /** Fair sharing re-divides the line as devices start and stop using it, so it needs a shorter tick. */
     private const val FAIR_TICK_MS = 5_000L
     private const val MB = 1024L * 1024L
     private const val KEY_TOTALS = "routify.acct.totals"
@@ -232,8 +235,16 @@ object LimitsEnforcer {
     private var failed = false
     private var installedSig: String? = null
     private var installedIps: Map<String, String> = emptyMap()
-    /** The caps that are installed now, kept apart from the client list so a new share does not reset the counters. */
-    private var installedLimitsSig: String? = null
+    /** Which clients are blocked right now, kept apart from the client list so a block does not reset the counters. */
+    private var installedDropSig: String? = null
+    /** Whether tc was found on this device, and whether it can shape upload too. Asked once. */
+    private var shapingChecked = false
+    private var tcAvailable = false
+    private var ifbAvailable = false
+    /** The devices that have shaped clients on them now, and what was installed on each. */
+    private var shapedDevs: Set<String> = emptySet()
+    private var shapedSig: String? = null
+    private var shapedRateSig: String? = null
     private val fair = FairShare.State()
     private var totals: MutableMap<String, LongArray>? = null
 
@@ -372,7 +383,8 @@ object LimitsEnforcer {
         }
     }
 
-    internal class Plan(val ip: String, val mac: String, val down: Long, val up: Long, val drop: Boolean)
+    internal class Plan(val ip: String, val mac: String, val down: Long, val up: Long, val drop: Boolean,
+                        val dev: String = "")
 
     internal fun buildRebuild(plans: List<Plan>): String = buildString {
         append(CLEAN_SCRIPT)
@@ -389,9 +401,9 @@ object LimitsEnforcer {
     }
 
     /**
-     * The limit rules for one client. Only these change when fair sharing re-divides the connection, so they are
-     * rebuilt on their own and the counting chains are left alone (rebuilding them would drop what was counted
-     * since the last read).
+     * The block rules for one client. Only these change when a device is blocked or goes over its quota, so they are
+     * rebuilt on their own and the counting chains are left alone (rebuilding them would drop what was counted since
+     * the last read).
      */
     internal fun buildLimitUpdate(plans: List<Plan>): String = buildString {
         append("$IPT -F routify_lim_in 2>/dev/null\n")
@@ -399,25 +411,13 @@ object LimitsEnforcer {
         for (p in plans) append(limitRules(p))
     }
 
-    private fun limitRules(p: Plan): String {
-        val tag = p.mac.replace(":", "").takeLast(10)
-        return if (p.drop) {
-            "$IPT -A routify_lim_in -s ${p.ip} -j DROP\n" +
-            "$IPT -A routify_lim_out -d ${p.ip} -j DROP\n"
-        } else buildString {
-            // Byte-mode hashlimit REQUIRES an explicit burst: without --hashlimit-burst the
-            // userspace check leaves cfg.burst = 0, and on hashlimit revisions 1/2 (kernels
-            // older than ~5.18) that makes credit_cap = 0 so every packet matches "above" and
-            // the limit acts as a full block. Two seconds' worth of the rate passes the
-            // userspace minimum (one second) and keeps bursts small.
-            if (p.up > 0) append("$IPT -A routify_lim_in -s ${p.ip} -m hashlimit " +
-                "--hashlimit-above ${p.up}kb/s --hashlimit-burst ${p.up * 2}kb " +
-                "--hashlimit-mode srcip --hashlimit-name ru$tag -j DROP\n")
-            if (p.down > 0) append("$IPT -A routify_lim_out -d ${p.ip} -m hashlimit " +
-                "--hashlimit-above ${p.down}kb/s --hashlimit-burst ${p.down * 2}kb " +
-                "--hashlimit-mode dstip --hashlimit-name rd$tag -j DROP\n")
-        }
-    }
+    /**
+     * A blocked device is dropped outright. A speed limit is never enforced here: dropping packets makes a connection
+     * slow down below its share, so speeds are shaped with tc instead (see [Shaping]).
+     */
+    private fun limitRules(p: Plan): String = if (!p.drop) "" else
+        "$IPT -A routify_lim_in -s ${p.ip} -j DROP\n" +
+        "$IPT -A routify_lim_out -d ${p.ip} -j DROP\n"
 
     /** ip -> bytes from the lines of `iptables -L -nvx` output; the address is the source (upload chain) or destination column. */
     private fun parseCounters(text: String, source: Boolean, column: Int = 1): Map<String, Long> {
@@ -473,8 +473,8 @@ object LimitsEnforcer {
             ratesState.value = perMac.mapValues { (_, a) -> Rate(a[0] * 1000 / elapsed, a[1] * 1000 / elapsed) }
         } else if (installedIps.isEmpty()) ratesState.value = emptyMap()
         lastRead = readAt
-        // 2. which addresses belong to the clients now
-        val wanted = LinkedHashMap<String, String>()
+        // 2. which addresses belong to the clients now, and on which interface
+        val wanted = LinkedHashMap<String, Pair<String, String>>()
         for (line in neigh.lines()) {
             val t = line.trim().split(Regex("\\s+"))
             val li = t.indexOf("lladdr")
@@ -483,7 +483,9 @@ object LimitsEnforcer {
             if (state == "FAILED" || state == "INCOMPLETE") continue
             val mac = t[li + 1].lowercase()
             val dev = t.getOrNull(t.indexOf("dev") + 1)
-            if (mac in macs || (anyClient && dev != null && dev != upstreamDev && !t[0].startsWith("169.254."))) wanted[t[0]] = mac
+            if (mac in macs || (anyClient && dev != null && dev != upstreamDev && !t[0].startsWith("169.254."))) {
+                wanted[t[0]] = mac to (dev ?: "")
+            }
         }
         // 3. limits for each client
         val now = readAt
@@ -497,7 +499,7 @@ object LimitsEnforcer {
             Timber.w(e)
             emptySet()
         }
-        val allMacs = (macs + wanted.values + blockedMacs).toSortedSet()
+        val allMacs = (macs + wanted.values.map { it.first } + blockedMacs).toSortedSet()
         val plans = ArrayList<Plan>()
         val limitedMacs = HashMap<String, Triple<Long, Long, Boolean>>()
         for (mac in allMacs) {
@@ -522,8 +524,8 @@ object LimitsEnforcer {
             }
             limitedMacs[mac] = Triple(down, up, drop)
         }
-        // Fair sharing: the devices that are using the internet split what the connection has shown it can do. A
-        // device with a limit of its own keeps it and is not part of the split.
+        // Fair sharing: the devices that are using the internet split what the line can do right now. A device with a
+        // limit of its own keeps it and is not part of the split.
         val fairCaps = if (LimitsStore.fairShare()) {
             val rates = ratesState.value.mapValues { (_, r) -> FairShare.Cap(r.send / 1024, r.receive / 1024) }
             val managed = limitedMacs.filterValues { it.first > 0 || it.second > 0 }.keys
@@ -532,36 +534,96 @@ object LimitsEnforcer {
             if (fair.sampledAt >= 0L) fair.reset()
             emptyMap()
         }
-        for ((ip, mac) in wanted) {
+        for ((ip, client) in wanted) {
+            val (mac, dev) = client
             val (d, u, drop) = limitedMacs[mac] ?: Triple(0L, 0L, false)
             val fairCap = if (drop) null else fairCaps[mac]
-            val down = if (d > 0) d else (fairCap?.down ?: 0L)
-            val up = if (u > 0) u else (fairCap?.up ?: 0L)
-            plans.add(Plan(ip, mac, down, up, drop))
+            plans.add(Plan(ip, mac, if (d > 0) d else (fairCap?.down ?: 0L),
+                if (u > 0) u else (fairCap?.up ?: 0L), drop, dev))
         }
-        // The client list and the caps are tracked apart: a new share only rewrites the limit rules, so the bytes
-        // counted since the last read are not thrown away.
-        val sig = plans.sortedBy { it.ip }.joinToString(";") { "${it.ip}|${it.mac}|${it.drop}" }
-        val capsSig = plans.sortedBy { it.ip }.joinToString(";") { "${it.ip}|${it.down}|${it.up}" }
+        // The client list and the limits are tracked apart: a changed limit only rewrites what enforces it, so the
+        // bytes counted since the last read are not thrown away.
+        val sig = plans.sortedBy { it.ip }.joinToString(";") { "${it.ip}|${it.mac}" }
+        val dropSig = plans.sortedBy { it.ip }.filter { it.drop }.joinToString(";") { it.ip }
         if (plans.isEmpty()) {
             if (installedSig != null) {
                 RootManager.use { it.execute(RunShell(CLEAN_SCRIPT)) }
                 installedSig = null
-                installedLimitsSig = null
+                installedDropSig = null
                 installedIps = emptyMap()
-                fair.reset()
                 ratesState.value = emptyMap()
             }
+            fair.reset()
+            unshapeAll()
             return
         }
         if (sig != installedSig || chainsMissing) {
             RootManager.use { it.execute(RunShell(buildRebuild(plans))) }
             installedSig = sig
-            installedLimitsSig = capsSig
+            installedDropSig = dropSig
             installedIps = plans.associate { it.ip to it.mac }
-        } else if (capsSig != installedLimitsSig) {
+        } else if (dropSig != installedDropSig) {
             RootManager.use { it.execute(RunShell(buildLimitUpdate(plans))) }
-            installedLimitsSig = capsSig
+            installedDropSig = dropSig
         }
+        shape(plans)
+    }
+
+    /**
+     * Applies every device's share with tc. Nothing is installed for a device that has no share: it uses the whole
+     * connection. When tc is not available nothing is applied at all, so no device is ever capped by a wrong number.
+     */
+    private suspend fun shape(plans: List<Plan>) {
+        if (!shapingChecked) {
+            shapingChecked = true
+            val probe = try {
+                RootManager.use { it.execute(RunShellText(Shaping.PROBE_SCRIPT)) }.text
+            } catch (e: Exception) {
+                Timber.w(e)
+                ""
+            }
+            tcAvailable = probe.contains("TC_OK")
+            ifbAvailable = probe.contains("IFB_OK")
+            Timber.i("Shaping: tc=${tcAvailable}, upload shaping=${ifbAvailable}")
+        }
+        if (!tcAvailable) return
+        val byDev = plans.filter { it.down > 0 || it.up > 0 }.groupBy { it.dev }.filterKeys { it.isNotEmpty() }
+        val sig = byDev.entries.sortedBy { it.key }.joinToString(";") { (dev, ps) ->
+            dev + "=" + ps.sortedBy { it.ip }.joinToString(",") { it.ip }
+        }
+        val rateSig = byDev.entries.sortedBy { it.key }.joinToString(";") { (dev, ps) ->
+            dev + "=" + ps.sortedBy { it.ip }.joinToString(",") { "${it.ip}:${it.down}/${it.up}" }
+        }
+        if (sig != shapedSig) {
+            val script = StringBuilder()
+            if (ifbAvailable) script.append(Shaping.ensureScript())
+            for ((dev, ps) in byDev) {
+                script.append(Shaping.build(dev, ps.map { Shaping.Client(it.ip, it.down, it.up) }, ifbAvailable))
+            }
+            for (dev in shapedDevs - byDev.keys) script.append(Shaping.clean(dev))
+            if (script.isNotEmpty()) RootManager.use { it.execute(RunShell(script.toString())) }
+            shapedDevs = byDev.keys.toSet()
+            shapedSig = sig
+            shapedRateSig = rateSig
+        } else if (rateSig != shapedRateSig) {
+            val script = StringBuilder()
+            for ((dev, ps) in byDev) {
+                script.append(Shaping.updateRates(dev, ps.map { Shaping.Client(it.ip, it.down, it.up) }, ifbAvailable))
+            }
+            if (script.isNotEmpty()) RootManager.use { it.execute(RunShell(script.toString())) }
+            shapedRateSig = rateSig
+        }
+    }
+
+    /** Puts every shaped interface back the way it was, and removes the ifb device. */
+    private suspend fun unshapeAll() {
+        if (!tcAvailable || shapedDevs.isEmpty()) return
+        val script = StringBuilder()
+        for (dev in shapedDevs) script.append(Shaping.clean(dev))
+        script.append(Shaping.cleanIfb())
+        RootManager.use { it.execute(RunShell(script.toString())) }
+        shapedDevs = emptySet()
+        shapedSig = null
+        shapedRateSig = null
     }
 }

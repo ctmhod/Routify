@@ -224,8 +224,8 @@ fun ClientLimitsDialog(mac: String, deviceName: String, onDismiss: () -> Unit) {
 private fun stringResourceOk() = androidx.compose.ui.res.stringResource(android.R.string.ok)
 
 /**
- * Fair sharing between the devices that are using the internet, shown on the Settings page. On by default: the
- * devices that are using the connection split what it can do, and a device that is not using it does not count.
+ * Fair sharing between the devices that are using the internet, shown on the Settings page. Off by default: nothing is
+ * capped until this is turned on, and even then a device that is on its own keeps the whole connection.
  */
 @Composable
 fun FairShareRow() {
@@ -233,8 +233,9 @@ fun FairShareRow() {
     PreferenceSwitchRow(
         icon = R.drawable.ic_speed,
         title = "Share the internet fairly between devices",
-        summary = "Every device that is using the internet gets an equal share of what the connection can do, so " +
-            "one download cannot stop the others. A device that is not using it does not take a share.",
+        summary = "Every device that is using the internet gets an equal share of what the line can do right now, " +
+            "so one download cannot stop the others. A device that is on its own keeps the whole connection, and a " +
+            "device that stops gives its share back at once.",
         checked = enabled,
         onCheckedChange = {
             enabled = it

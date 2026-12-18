@@ -127,7 +127,7 @@ jobs:
           cp mobile/build/outputs/apk/release/*.apk out/Routify.apk
           f=out/Routify.apk
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
-          n=$(unzip -p "$f" 'classes*.dex' | grep -ac 'Share the internet fairly between devices')
+          n=$(unzip -p "$f" 'classes*.dex' | grep -ac 'Default limits for all devices')
           echo "new setting string: $n"; test "$n" -ge 1
           $BT/apksigner verify --print-certs "$f" | grep -E "SHA-256|Verifies"
           $BT/aapt dump badging "$f" | grep -E "^package|sdkVersion|native-code"
@@ -267,7 +267,7 @@ jobs:
             exit 1
           fi
           cat > notes.md <<'MD'
-          Multiplexing is on by default, so a download no longer stops every other connection. Without it, every app connection opened its own TCP+TLS+WebSocket connection to the server; while a download used the whole link, each new connection had to finish a full handshake that could not complete, so pages did not open. Now new connections are streams inside one warm connection to the server. A server that does not multiplex is detected on connect and gets one connection per app for that session only.
+          The fair split divides the line as it is now instead of locking every device to a number measured once. With it on, the devices that are using the internet split what the connection can do right now, a device that starts or stops takes or gives back its share within seconds, and a device that is on its own keeps the whole line. The speed of the line is measured and can always rise, and a share is shaped with tc, which holds packets back instead of dropping them, so a device that reaches its share does not slow the connection down with loss. It is off by default, and with it off no device is capped at all.
           MD
           gh release create "$TAG" out/Routify.apk --title "Routify $V" --notes-file notes.md
           gh release view "$TAG" --json tagName,assets --jq '{tag: .tagName, assets: [.assets[] | [.name, .size]]}'

@@ -280,7 +280,9 @@ jobs:
             exit 1
           fi
           cat > notes.md <<'MD'
-          The Connection test is gone from the Error log page: the log is now only the log. Also in this version, a device's IPv6 is stopped while any device has a speed limit or a data quota, because the counters are IPv4 only and IPv6 traffic would have used data that the quota never saw and a block never stopped; with no limit in use, nothing about IPv6 changes.
+          A speed limit is now kept by queueing instead of by throwing packets away: each device with a limit gets its own class on the phone and its traffic is let out at exactly the speed you set, so nothing is sent again, no data is wasted on repeats and a limited device no longer stutters. Download is held on the device's own interface in every sharing mode; upload is held where it leaves for the internet, in the hotspot, the cable and the repeater. A device with no limit is not touched at all and keeps the whole line, and when no device has a limit there is no queueing anywhere. The speeds are the same kB/s as before and the quota with Block or Slow to works as it did.
+
+While any device has a speed limit or a data quota, the devices' IPv6 is stopped, because the counters are IPv4 only and IPv6 traffic would have used data that the quota never saw and a block never stopped; with no limit in use, nothing about IPv6 changes. The Connection test is gone from the Error log page, which is now only the log, and the device list and counters come round every ten seconds instead of every twenty.
           MD
           gh release create "$TAG" out/Routify.apk --title "Routify $V" --notes-file notes.md
           gh release view "$TAG" --json tagName,assets --jq '{tag: .tagName, assets: [.assets[] | [.name, .size]]}'

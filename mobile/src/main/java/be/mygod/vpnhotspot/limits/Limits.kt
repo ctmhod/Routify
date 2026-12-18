@@ -467,8 +467,9 @@ object LimitsEnforcer {
             val mark = marks[p.mac] ?: continue
             val cls = TC_UP + (TC_FIRST_CLASS + i)
             append(tcClass(upstream, TC_UP, cls, p.up))
+            // The fw classifier takes its mask with the handle: handle MARK/MASK fw.
             append("$TC filter replace dev ${tcDev(upstream)} parent $TC_UP protocol ip prio 1 " +
-                    "handle $mark fw mask $TC_MARK_MASK flowid $cls\n")
+                    "handle $mark/$TC_MARK_MASK fw flowid $cls\n")
         }
     }
 

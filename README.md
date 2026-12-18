@@ -21,13 +21,7 @@ The app has four tabs:
 1. **Tethering**: start a Wi-Fi hotspot, a temporary hotspot, or a repeater (for phones that cannot run Wi-Fi and hotspot at the same time).
 2. **Clients**: list connected devices with live speed and data used, and set a speed limit and a data limit for each one. With no limit set, a device uses the whole connection. Counting and limits need root and work for IPv4 clients.
 3. **VPN**: paste a `vless://` or `vmess://` link, or tap **Enter by hand** and fill in Address, Port, User ID, Host, Path and SNI, then connect. Powered by Xray-core.
-4. **Settings**: theme (Auto, Dark, Light), what Connect covers, **Auto start services**, VPN log detail, an error log with personal data hidden, the default limits for every device, and the option below.
-
-### Fair sharing between devices
-
-Off by default, and it needs root. **Settings > Share the internet fairly between devices** turns it on. With it on, every device that is using the internet gets its own queue on the hotspot interface: a guaranteed share of the line, and the whole line as its ceiling. When everyone is busy each device gets its share; when a device is quiet the others take what it is not using, at once, with nothing to configure and nothing to count. A device that is on its own is never shaped at all, and a device with a limit of its own (set on the Clients page or in the default limits) keeps that limit and is left out of the split.
-
-The queueing is `tc` HTB with `fq_codel` under every device where the kernel has it (otherwise the class keeps its own queue), which holds packets back instead of dropping them: a device that reaches its share slows down without the connection seeing loss, and every device's own queue stays short. It is attached to the interface the device is on, so it works the same whether the traffic goes out directly or through the VPN server. The one number the queueing needs is how fast the line is; Routify takes that from what the devices actually moved, and it can always grow. Download is shaped on the way out of the hotspot interface; upload comes in on that interface, where `tc` can only police (which drops), so it is redirected to an `ifb` device and shaped there. If the kernel has no `tc` or no `ifb`, nothing is shaped at all rather than capping a device the wrong way.
+4. **Settings**: theme (Auto, Dark, Light), what Connect covers, **Auto start services**, VPN log detail, an error log with personal data hidden, and the default limits for every device.
 
 ### VPN modes
 

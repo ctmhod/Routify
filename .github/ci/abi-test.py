@@ -188,33 +188,6 @@ root()
 check('proxy mode: xray core process running', xray_running())
 check('proxy mode: HTTP proxy port 8080 listening', listening(8080))
 check('proxy mode: SOCKS port 1080 listening', listening(1080))
-# A share is shaped with tc, which holds packets back instead of dropping them. Run the exact commands the app runs.
-tc = adb('shell "command -v tc; tc -V 2>&1 | head -1"').strip()
-log('tc: ' + tc.replace('\n', ' '))
-tc_ok = 'tc' in tc and 'not found' not in tc
-if tc_ok:
-    adb('shell "tc qdisc replace dev lo root handle 10: htb default 9999; '
-        'tc class replace dev lo parent 10: classid 10:9999 htb rate 6400kbit ceil 6400kbit; '
-        'tc class replace dev lo parent 10: classid 10:1 htb rate 3200kbit ceil 6400kbit burst 800kb cburst 1600kb; '
-        'tc qdisc replace dev lo parent 10:1 handle 1: fq_codel 2>/dev/null || '
-        'tc qdisc replace dev lo parent 10:1 handle 1: pfifo limit 200; '
-        'tc filter add dev lo parent 10: protocol ip prio 2 u32 match ip dst 192.168.49.24/32 flowid 10:1"')
-    classes = adb('shell tc class show dev lo').strip()
-    qdiscs = adb('shell tc qdisc show dev lo').strip()
-    log('shaping on lo: ' + classes.replace('\n', ' | ') + ' || ' + qdiscs.replace('\n', ' | '))
-    check('a share becomes an HTB class on this device',
-          '10:1' in classes and ('3.2Mbit' in classes or '3200Kbit' in classes or '4Mbit' in classes), classes[:200])
-    # fq_codel keeps a device's own queue short, but not every kernel ships it (this emulator has no sch_fq_codel).
-    # The class is what shares the line, and it always has its own queue under it: fq_codel when the kernel has it.
-    check('each device gets its own queue', 'parent 10:1' in qdiscs, qdiscs[:200])
-    log('fq_codel under the device class: ' + ('yes' if 'fq_codel' in qdiscs else 'no, a plain queue instead'))
-    adb('shell tc qdisc del dev lo root handle 10:')
-    left = adb('shell tc class show dev lo').strip()
-    check('the shaping is removed again when it is not needed', '10:1' not in left, left[:120])
-    fq = adb('shell tc qdisc add dev lo root fq_codel 2>&1; tc qdisc del dev lo root 2>/dev/null; echo done')
-    log('fq_codel on this kernel: ' + fq.strip().replace('\n', ' ')[:120])
-else:
-    log('NOTE tc is not on this image, so the shaping commands could not be checked here')
 # The engine must multiplex: one warm connection to the server instead of one connection per app connection.
 try:
     cfg = adb('shell cat /data/data/app.routify/app_xray/config.json')

@@ -191,7 +191,9 @@ def main():
     ok = True
     ok &= check("download", down, TOLERANCE_LOW, TOLERANCE_HIGH)
     ok &= check("upload", up, TOLERANCE_LOW, TOLERANCE_HIGH)
-    unlimited_ok = baseline > max(3 * LIMIT, 1000)
+    # The emulator's own link varies between runs (1.4 to 5 MB/s), so the comparison is against the shaped rate:
+    # an unlimited device must get well over what a limited one gets, not some fixed number.
+    unlimited_ok = baseline > 2.5 * LIMIT and baseline > 2.5 * max(down, up)
     log(f"an unlimited device keeps the line: {'ok' if unlimited_ok else 'WRONG'} ({baseline:.0f} kB/s)")
     ok &= unlimited_ok
     # The class itself must not throw anything away: a limited device retransmitting is what the queueing replaced.
